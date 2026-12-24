@@ -1,52 +1,88 @@
-# Anu.ai — LangGraph Chatbot
+# Anu.ai
 
-A Streamlit chat app built on LangGraph with an intent router, tool calling
-(calculator + Tavily web search), automatic chat titles, and SQLite-based
-conversation persistence.
+A private, ChatGPT-style assistant built on FastAPI and LangGraph.
 
-## Run locally
+## Run it on Windows
+
+Double-click `start.cmd`. The first time, it creates `.env` for your
+[OpenRouter](https://openrouter.ai/keys) key and installs what it needs. Anu then opens
+at <http://localhost:8000>. Python 3.12 is required.
+
+On other systems:
 
 ```bash
+python3.12 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env        # then add OPENROUTER_API_KEY
+uvicorn --factory anu.app:create_app --port 8000
 ```
 
-Create `.streamlit/secrets.toml` (copy from `.streamlit/secrets.toml.example`)
-or a `.env` file with:
+## What it does
 
-```toml
-OPENROUTER_API_KEY = "sk-or-..."
-TAVILY_API_KEY = "tvly-..."
+- Streaming replies with stop, retry, edit, copy, feedback and read-aloud
+- Replies keep going if you close the tab
+- Chat search, pin, rename, archive, download, delete and share links
+- Projects: chats that share files and instructions
+- Library: every file in one place, plus saved prompts (type `/` to use one)
+- Branch a chat from any reply
+- Images, PDFs, text and code files, plus a knowledge base for all chats
+- Memory and personal instructions
+- Web search (with a Tavily key) and an exact calculator
+- Several models with automatic fallback
+- Spoken replies: switch on the speaker button and Anu talks while it writes. Pick a
+  voice in Settings; voices marked "online" send the text to the browser's maker
+- Any language: Anu answers in the language and script you write in, Hinglish included
+- Live stocks, weather and currency; with a SerpApi key, shop, hotel and flight prices
+- News, train fares and page reading through web search (with a Tavily key)
+- Tracking: "watch this price every hour and alert me if it drops below 25,000"
+- Dictation, accounts, light and dark themes, phone layout
+
+Ordering and booking inside Anu, and MCP servers, are not finished. Part of that code is
+here (`commerce.py`, `catalog.py`, `mcp_hub.py`) but it is switched off.
+
+Stock prices come from an unofficial Yahoo Finance endpoint and weather from Open-Meteo's
+free service. That is fine for personal use; switch to licensed sources before charging
+for Anu.
+
+## How it fits together
+
+```
+browser (anu/web)
+   |  JSON and server-sent events
+api.py ........ routes; every query is limited to the signed-in user
+runs.py ....... one reply per chat, saving, stopping, titles, summaries
+agent.py ...... LangGraph loop: model -> tools -> model
+tools.py ...... what the agent can do, and what counts as untrusted
+llm.py ........ model streaming, fallback, resting failed models
+library.py .... projects, library, prompts, branching
+live.py ....... stocks, weather, prices         worker.py ... tracking and tasks
+files.py ...... uploads and document search     memory.py ... long-term memory
+cache.py ...... memory or Redis                 limits.py ... rate limits and queue
+security.py ... passwords, tokens, headers      db.py ....... SQLite or PostgreSQL
 ```
 
-Then start the app:
+- **Speed:** web searches are cached and identical requests share one lookup. Document
+  indexes stay in memory. Long chats are summarised so prompts stay small.
+- **Load:** a fixed number of replies run at once, a short queue waits behind them, and
+  anything beyond that gets a clear "busy" message.
+- **Locks:** each reply holds a database lease on its chat. It expires by itself if the
+  process dies.
+- **Security:** passwords are hashed with scrypt and only token hashes are stored.
+  Writes from other sites are refused, a strict content policy blocks injected scripts,
+  and file types are checked by content. A chat that has read a web page or file can
+  only *suggest* memories, so hidden instructions cannot plant them.
+
+## Running it for other people
+
+Set `ANU_COOKIE_SECURE=true` and serve it over HTTPS. Set `DATABASE_URL` to PostgreSQL and
+`REDIS_URL` to Redis when you run more than one process. Behind a proxy, start uvicorn with
+`--proxy-headers --forwarded-allow-ips=<proxy address>` so rate limits see real addresses.
+Tables and new columns are added automatically at start. Back up the database first;
+changes that alter existing columns need a migration tool.
+
+## Tests
 
 ```bash
-streamlit run app.py
+pip install -r requirements-dev.txt
+pytest
 ```
-
-## Deploy to Streamlit Community Cloud
-
-1. Push this repo to GitHub.
-2. Go to <https://share.streamlit.io> and click **Create app** → **Deploy a
-   public app from GitHub**.
-3. Select this repo/branch and set the **Main file path** to `app.py`.
-4. Open **Advanced settings → Secrets** and paste:
-
-   ```toml
-   OPENROUTER_API_KEY = "sk-or-..."
-   TAVILY_API_KEY = "tvly-..."
-   ```
-
-5. Click **Deploy**.
-
-### Notes
-
-- Secrets set in the dashboard are read by the app via `st.secrets` and bridged
-  into environment variables (see `utils/config.py`), so LangChain / OpenAI /
-  Tavily pick them up automatically.
-- The SQLite database (`chatbot.db`) lives on Cloud's **ephemeral** filesystem —
-  conversation history resets whenever the app restarts. Set `CHATBOT_DB_PATH`
-  to relocate it if needed. For durable history, use an external database.
-- `requirements.txt` must stay UTF-8 encoded. Do not overwrite it with a raw
-  `pip freeze` on Windows PowerShell (`>` produces UTF-16, which breaks the
-  Cloud build).

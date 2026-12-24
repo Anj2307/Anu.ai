@@ -1,0 +1,167 @@
+import json
+from datetime import datetime, timedelta
+
+import httpx
+import pytest
+
+from anu import live
+from anu.commerce import IST, today
+from anu.db import Task, now
+from anu.llm import LLMError
+from anu.worker import Worker
+from tests.conftest import messages, new_chat, say
+
+SOON = (today() + timedelta(days=20)).isoformat()
+LATER = (today() + timedelta(days=22)).isoformat()
+
+
+@pytest.fixture
+def web(monkeypatch, settings):
+    """Answers outgoing requests from a table of URL parts, recording each one."""
+    settings.tavily_api_key = settings.serpapi_api_key = "secret-key"
+    answers, sent = {}, []
+
+    def handle(request):
+        sent.append(request)
+        for part, answer in answers.items():
+            if part in str(request.url):
+                if isinstance(answer, int):
+                    return httpx.Response(answer)
+                return httpx.Response(200, json=answer)
+        return httpx.Response(404)
+
+    real = httpx.AsyncClient
+
+    def client(**kw):
+        return real(transport=httpx.MockTransport(handle), **kw)
+
+    monkeypatch.setattr(live.httpx, "AsyncClient", client)
+    return answers, sent
+
+
+async def use(client, llm, name, args):
+    """Have the model call one tool; return what the tool told it."""
+    llm.script = [[(name, args)], "done"]
+    await say(client, await new_chat(client))
+    return llm.seen[-1][-1].content
+
+
+async def test_stock_prefers_the_indian_listing(client, llm, web):
+    web[0]["finance/search"] = {"quotes": [{"symbol": "INFY"}, {"symbol": "INFY.NS"}]}
+    meta = {"regularMarketPrice": 110, "chartPreviousClose": 100, "currency": "INR"}
+    web[0]["chart/INFY.NS"] = {"chart": {"result": [{"meta": meta}]}}
+    told = json.loads(await use(client, llm, "stock_price", {"company": "Infosys"}))
+    assert told["symbol"] == "INFY.NS" and told["change_percent"] == 10.0
+
+
+async def test_prices_are_cached_and_sorted(client, llm, web):
+    trip = {"flights": [{"airline": "A", "flight_number": "A1"}], "price": 5000}
+    cheap = {"flights": [{"airline": "B"}, {"airline": "B"}], "price": 4000}
+    web[0]["serpapi"] = {"best_flights": [trip], "other_flights": [cheap]}
+    args = {"origin": "blr", "destination": "DEL", "day": SOON}
+    told = json.loads(await use(client, llm, "flight_prices", args))
+    assert [(t["rupees"], t["stops"]) for t in told] == [(4000, 1), (5000, 0)]
+    await use(client, llm, "flight_prices", args)
+    assert len(web[1]) == 1
+
+
+async def test_hotels_and_products(client, llm, web):
+    rate = {"lowest": "₹1,900", "extracted_lowest": 1900}
+    web[0]["google_hotels"] = {"properties": [{"name": "Inn", "rate_per_night": rate}]}
+    args = {"place": "Goa", "check_in": SOON, "check_out": LATER}
+    assert "Inn" in await use(client, llm, "hotel_prices", args)
+    offers = [{"title": t, "extracted_price": p} for t, p in (("A", 900), ("B", 2000))]
+    web[0]["google_shopping"] = {"shopping_results": offers}
+    told = await use(
+        client, llm, "product_prices", {"product": "x1", "max_price": 1000}
+    )
+    assert [o["title"] for o in json.loads(told)] == ["A"]
+    past = {"place": "Goa", "check_in": "2020-01-01", "check_out": "2020-01-02"}
+    assert "future" in await use(client, llm, "hotel_prices", past)
+
+
+async def test_failures_do_not_leak_the_key(client, llm, web, caplog):
+    web[0]["serpapi"] = 500
+    told = await use(client, llm, "product_prices", {"product": "phone"})
+    assert told == "Error: Price search is not available right now."
+    assert "secret-key" not in caplog.text
+
+
+async def test_news_search(client, llm, web):
+    web[0]["tavily.com/search"] = {"results": [{"title": "Big news", "url": "u"}]}
+    told = await use(client, llm, "web_search", {"query": "india", "news": True})
+    assert "Big news" in told
+    assert json.loads(web[1][0].content)["topic"] == "news"
+
+
+# ---- tracking ----
+
+
+async def add(client, every=60):
+    start = datetime.now(IST).isoformat()
+    body = {"prompt": "Check the price", "start": start, "every_minutes": every}
+    reply = await client.post("/api/tasks", json=body)
+    assert reply.status_code == 200, reply.text
+    return (await client.get("/api/tasks")).json()[0]
+
+
+async def test_tracking_runs_reports_and_reschedules(app, client, llm):
+    task = await add(client)
+    llm.default = "No alert: 100 rupees"
+    worker = Worker(app.state.services)
+    await worker.tick()
+    await worker.tick()  # not due again yet
+    after = (await client.get("/api/tasks")).json()[0]
+    assert after["last"] == "No alert: 100 rupees" and after["status"] == "active"
+    assert after["next_run"] == pytest.approx(task["next_run"] + 3600)
+    assert len(await messages(client, task["chat_id"])) == 2
+    assert "scheduled task" in llm.seen[-1][0].content
+    assert "create_task" not in llm.tools[-1]
+
+
+async def test_one_worker_wins_and_single_tasks_finish(app, client):
+    import asyncio
+
+    task = await add(client, every=0)
+    await asyncio.gather(*(Worker(app.state.services).tick() for _ in range(4)))
+    assert len(await messages(client, task["chat_id"])) == 2
+    assert (await client.get("/api/tasks")).json()[0]["status"] == "done"
+
+
+async def test_failing_task_retries_then_pauses(app, client, llm):
+    task = await add(client)
+    llm.script = [LLMError("busy")] * 3
+    for _ in range(3):
+        await Worker(app.state.services).tick()
+        async with app.state.services.db.write() as s:
+            row = await s.get(Task, task["id"])
+            row.lease_until = 0  # skip the waiting time
+    assert row.status == "paused" and row.failures == 3
+
+
+async def test_missed_runs_are_not_repeated(app, client):
+    task = await add(client)
+    async with app.state.services.db.write() as s:
+        (await s.get(Task, task["id"])).next_run = now() - 10 * 3600 - 5
+    await Worker(app.state.services).tick()
+    after = (await client.get("/api/tasks")).json()[0]
+    assert now() < after["next_run"] <= now() + 3600
+
+
+async def test_tasks_from_chat_and_control(client, other, llm):
+    start = (datetime.now(IST) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    args = {"instruction": "Watch gold", "start": start, "repeat_minutes": 60}
+    assert "Scheduled" in await use(client, llm, "create_task", args)
+    task = (await client.get("/api/tasks")).json()[0]
+    assert (await other.get("/api/tasks")).json() == []
+    for call in (
+        other.post(f"/api/tasks/{task['id']}/pause"),
+        other.delete(f"/api/tasks/{task['id']}"),
+    ):
+        assert (await call).status_code == 404
+    await client.post(f"/api/tasks/{task['id']}/pause")
+    assert (await client.get("/api/tasks")).json()[0]["status"] == "paused"
+    await client.delete(f"/api/tasks/{task['id']}")
+    assert (await client.get("/api/tasks")).json() == []
+    fast = {"prompt": "Too often", "start": start, "every_minutes": 5}
+    assert (await client.post("/api/tasks", json=fast)).status_code == 400

@@ -1,0 +1,102 @@
+"""Streaming chat models with fallbacks and a simple circuit breaker."""
+
+import asyncio
+import logging
+import time
+
+from langchain_openai import ChatOpenAI
+
+log = logging.getLogger(__name__)
+FIRST_TOKEN_TIMEOUT = 45
+COOL_DOWN = 30
+
+
+class LLMError(Exception):
+    """Safe to show to the user."""
+
+
+def text_of(message) -> str:
+    content = message.content
+    if isinstance(content, str):
+        return content
+    return "".join(p.get("text", "") for p in content if isinstance(p, dict))
+
+
+class LLM:
+    def __init__(self, settings):
+        self.settings = settings
+        self._clients: dict[str, ChatOpenAI] = {}
+        self._resting: dict[str, float] = {}
+
+    def _client(self, model: str):
+        if model not in self._clients:
+            self._clients[model] = ChatOpenAI(
+                base_url=self.settings.llm_base_url,
+                api_key=self.settings.openrouter_api_key,
+                model=model,
+                timeout=120,
+                max_retries=0,  # falling back to another model is faster
+            )
+        return self._clients[model]
+
+    def _order(self, preferred: str | None, vision: bool) -> list[str]:
+        models = list(self.settings.vision_models if vision else self.settings.models)
+        if preferred in models:
+            models.sort(key=lambda m: m != preferred)
+        # Models that just failed go last instead of being dropped.
+        return sorted(models, key=lambda m: self._resting.get(m, 0) > time.monotonic())
+
+    async def stream(self, messages, tools=None, model=None, vision=False):
+        """Yield message chunks. Switches model only before anything was shown."""
+        if not self.settings.openrouter_api_key:
+            raise LLMError(
+                "No model key is configured. Add OPENROUTER_API_KEY to the .env file "
+                "and restart Anu."
+            )
+        candidates = self._order(model, vision)
+        # A lone model gets a second try, as free models often fail once.
+        if len(candidates) == 1:
+            candidates = candidates * 2
+        error: Exception | None = None
+        for name in candidates:
+            client = self._client(name)
+            runnable = client.bind_tools(tools) if tools else client
+            started = False
+            chunks = aiter(runnable.astream(messages))
+            try:
+                while True:
+                    limit = None if started else FIRST_TOKEN_TIMEOUT
+                    try:
+                        chunk = await asyncio.wait_for(anext(chunks), limit)
+                    except StopAsyncIteration:
+                        break
+                    if text_of(chunk) or chunk.tool_call_chunks:
+                        started = True
+                    yield chunk
+                if started:
+                    self._resting.pop(name, None)
+                    return
+                error = LLMError("empty reply")
+            except Exception as exc:
+                error = exc
+                if started:
+                    log.warning("Model %s broke off: %s", name, exc)
+                    raise LLMError("The model stopped in the middle of its reply.")
+            self._resting[name] = time.monotonic() + COOL_DOWN
+            log.warning("Model %s failed: %s", name, error)
+        raise LLMError(self._explain(error))
+
+    @staticmethod
+    def _explain(error) -> str:
+        status = getattr(error, "status_code", None)
+        if status in (401, 403):
+            return "The model provider refused the API key. Check OPENROUTER_API_KEY."
+        if status == 402:
+            return "The model provider account is out of credit."
+        if status in (429, 503):
+            return "The model providers are busy right now. Try again in a minute."
+        return "The model is not responding right now. Please try again."
+
+    async def complete(self, messages) -> str:
+        parts = [text_of(chunk) async for chunk in self.stream(messages)]
+        return "".join(parts).strip()

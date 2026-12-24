@@ -16,3 +16,8 @@ logs-*.txt
 __pycache__/
 langgraph_backend_database.py
 .pytest_cache/
+
+# Local environment and runtime data
+.venv/
+data/
+mcp_servers.json

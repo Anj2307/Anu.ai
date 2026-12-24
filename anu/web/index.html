@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Anu.ai</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/vendor/marked.js" defer></script>
+  <script src="/static/vendor/purify.js" defer></script>
+  <script src="/static/vendor/highlight.js" defer></script>
+  <script src="/static/app.js" type="module"></script>
+</head>
+<body>
+  <noscript>Anu.ai needs JavaScript.</noscript>
+
+  <main id="auth" class="auth" hidden>
+    <form id="auth-form" class="auth-card">
+      <img src="/static/icon.svg" alt="" width="44" height="44">
+      <h1 id="auth-title">Sign in to Anu</h1>
+      <label id="auth-name" hidden>Your name
+        <input name="name" autocomplete="name" maxlength="80"></label>
+      <label>Email
+        <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password
+        <input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
+      <p id="auth-error" class="error" role="alert"></p>
+      <button class="primary" id="auth-submit">Sign in</button>
+      <button type="button" class="link" id="auth-switch">Create a new account</button>
+    </form>
+  </main>
+
+  <div id="app" class="app" hidden>
+    <aside id="sidebar" class="sidebar" aria-label="Chats">
+      <div class="side-top">
+        <span class="brand"><img src="/static/icon.svg" alt="" width="26" height="26">Anu</span>
+        <button class="icon" id="side-close" aria-label="Hide sidebar" data-icon="panel"></button>
+      </div>
+      <button class="side-action" id="new-chat"><i data-icon="pen"></i>New chat</button>
+      <button class="side-action" id="open-tasks"><i data-icon="clock"></i>Tracking and tasks</button>
+      <button class="side-action" id="open-library"><i data-icon="box"></i>Library</button>
+      <label class="search"><i data-icon="search"></i>
+        <input id="search" type="search" placeholder="Search chats" aria-label="Search chats"></label>
+      <nav class="chats"><div id="projects"></div><div id="chats"></div></nav>
+      <button class="side-action account" id="open-settings"><i data-icon="gear"></i><span id="account-name"></span></button>
+    </aside>
+    <div id="scrim" class="scrim" hidden></div>
+
+    <main class="main">
+      <header class="top">
+        <button class="icon" id="side-open" aria-label="Show sidebar" data-icon="panel"></button>
+        <select id="model" aria-label="Model"></select>
+        <button class="crumb" id="crumb" hidden></button>
+        <span class="grow"></span>
+        <button class="icon" id="share" aria-label="Share chat" title="Share" data-icon="share" hidden></button>
+        <button class="icon" id="chat-menu" aria-label="Chat options" title="Options" data-icon="dots" hidden></button>
+      </header>
+      <div id="scroll" class="scroll">
+        <section id="welcome" class="welcome">
+          <h1 id="greeting"></h1>
+          <div id="ideas" class="ideas"></div>
+        </section>
+        <section id="project" class="project" hidden></section>
+        <div id="messages" class="messages"></div>
+      </div>
+      <button class="icon jump" id="jump" aria-label="Go to latest message" data-icon="down" hidden></button>
+      <footer class="bottom" id="bottom">
+        <p id="notice" class="notice" hidden></p>
+        <form id="composer" class="composer">
+          <div id="attachments" class="attachments"></div>
+          <textarea id="input" rows="1" dir="auto" placeholder="Message Anu" aria-label="Message" maxlength="50000"></textarea>
+          <div class="tools">
+            <button type="button" class="icon" id="attach" aria-label="Attach files" title="Attach files" data-icon="plus"></button>
+            <input id="file" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.java,.c,.cpp,.sql,.yaml,.yml,.xml,.log">
+            <span class="grow"></span>
+            <button type="button" class="icon" id="voice" aria-label="Speak replies" title="Speak replies" aria-pressed="false" data-icon="sound" hidden></button>
+            <button type="button" class="icon" id="mic" aria-label="Dictate" title="Dictate" data-icon="mic" hidden></button>
+            <button class="send" id="send" aria-label="Send" data-icon="up" disabled></button>
+          </div>
+        </form>
+        <p class="fine">Anu can make mistakes. Check important details.</p>
+      </footer>
+    </main>
+  </div>
+
+  <dialog id="dialog"></dialog>
+  <div id="menu" class="menu" role="menu" hidden></div>
+  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
+</body>
+</html>

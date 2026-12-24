@@ -1,0 +1,68 @@
+"""All configuration, read from environment variables or a local .env file."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Model provider (any OpenAI-compatible endpoint works)
+    openrouter_api_key: str = ""
+    llm_base_url: str = "https://openrouter.ai/api/v1"
+    # Comma-separated. The first is the default, the rest are fallbacks.
+    anu_models: str = "openrouter/free,recursive/flint-v1.1:free,z-ai/glm-5.3:free"
+    # Used when a chat contains images.
+    anu_vision_models: str = (
+        "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,"
+        "particle-ai/particle-1:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
+    )
+    tavily_api_key: str = ""  # web search, news and page reading
+    serpapi_api_key: str = ""  # live shop, hotel and flight prices
+
+    # Storage
+    database_url: str = "sqlite+aiosqlite:///./data/anu.db"
+    data_dir: Path = Path("data")
+    redis_url: str = ""
+
+    # Security
+    anu_cookie_secure: bool = False  # set to true when served over HTTPS
+    anu_allow_signup: bool = True
+    session_days: int = 30
+
+    # Load control
+    max_concurrent_runs: int = 20
+    max_queued_runs: int = 50
+    queue_wait_seconds: float = 15
+    runs_per_minute: int = 20
+    requests_per_minute: int = 300
+    max_upload_mb: int = 15
+    max_user_storage_mb: int = 200
+
+    # Agent
+    agent_max_steps: int = 10
+    run_timeout_seconds: float = 180
+    history_char_budget: int = 48_000
+
+    # Runs scheduled and tracking tasks.
+    anu_worker: bool = True
+
+    # Unfinished: ordering and booking inside Anu, and MCP servers.
+    # The agent code exists, but its screens and API do not. Leave this off.
+    anu_agent_features: bool = False
+    mcp_config: Path = Path("mcp_servers.json")
+
+    @property
+    def models(self) -> list[str]:
+        return [m.strip() for m in self.anu_models.split(",") if m.strip()]
+
+    @property
+    def vision_models(self) -> list[str]:
+        return [m.strip() for m in self.anu_vision_models.split(",") if m.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

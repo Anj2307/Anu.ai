@@ -1,0 +1,105 @@
+from sqlalchemy import select
+
+from anu.db import Session, User
+from tests.conftest import new_chat, new_client, say, signed_in
+from tests.test_files import PNG, upload
+
+
+async def test_everything_needs_a_login(app):
+    async with new_client(app) as anon:
+        for path in ("me", "chats", "chats/x", "files", "files/x", "memories"):
+            assert (await anon.get(f"/api/{path}")).status_code == 401, path
+
+
+async def test_users_cannot_reach_each_other(client, other):
+    chat = await new_chat(client)
+    await say(client, chat, "secret")
+    message = (await client.get(f"/api/chats/{chat}")).json()["messages"][0]["id"]
+    file = (await upload(client, "a.png", PNG, chat)).json()["id"]
+    await client.post("/api/memories", json={"text": "mine"})
+    memory = (await client.get("/api/memories")).json()[0]["id"]
+
+    tries = [
+        ("GET", f"chats/{chat}", None),
+        ("PATCH", f"chats/{chat}", {"title": "x"}),
+        ("DELETE", f"chats/{chat}", None),
+        ("GET", f"chats/{chat}/export", None),
+        ("POST", f"chats/{chat}/share", None),
+        ("DELETE", f"chats/{chat}/share", None),
+        ("POST", f"chats/{chat}/run", {"text": "x"}),
+        ("POST", f"messages/{message}/feedback", {"value": 1}),
+        ("GET", f"files/{file}", None),
+        ("DELETE", f"files/{file}", None),
+        ("POST", f"memories/{memory}/keep", None),
+        ("DELETE", f"memories/{memory}", None),
+    ]
+    for method, path, body in tries:
+        reply = await other.request(method, f"/api/{path}", json=body)
+        assert reply.status_code == 404, (method, path)
+    assert (await upload(other, "b.png", PNG, chat)).status_code == 404
+    # Attaching someone else's file to your own chat attaches nothing.
+    own = await new_chat(other)
+    reply = await other.post(f"/api/chats/{own}/run", json={"files": [file]})
+    assert reply.status_code == 400
+    assert (await other.get("/api/chats", params={"q": "secret"})).json()["chats"] == []
+
+
+async def test_cross_site_writes_are_refused(client):
+    reply = await client.post("/api/chats", headers={"Origin": "https://evil.example"})
+    assert reply.status_code == 403
+    reply = await client.post("/api/chats", headers={"Origin": "http://test"})
+    assert reply.status_code == 200
+
+
+async def test_oversized_body_is_refused(client, settings):
+    big = b"x" * (settings.max_upload_mb * 1024**2 + 200_000)
+    assert (await upload(client, "a.txt", big)).status_code == 413
+
+
+async def test_passwords_and_tokens_are_not_stored(app, client):
+    async with app.state.services.db.read() as s:
+        user = await s.scalar(select(User))
+        session = await s.scalar(select(Session))
+    assert "correct horse" not in user.password_hash
+    assert session.token_hash != client.cookies["anu_session"]
+
+
+async def test_login_logout_and_throttling(app, client):
+    async with new_client(app) as c:
+        good = {"email": "A@example.com", "password": "correct horse"}
+        assert (await c.post("/api/login", json=good)).status_code == 200
+        token = c.cookies["anu_session"]
+        await c.post("/api/logout")
+        c.cookies.set("anu_session", token)
+        assert (await c.get("/api/me")).status_code == 401
+        bad = {**good, "password": "nope"}
+        codes = [(await c.post("/api/login", json=bad)).status_code for _ in range(12)]
+        assert codes[0] == 401 and codes[-1] == 429
+
+
+async def test_password_change_signs_out_other_devices(app, client):
+    async with new_client(app) as second:
+        good = {"email": "a@example.com", "password": "correct horse"}
+        await second.post("/api/login", json=good)
+        body = {"current": "correct horse", "new": "battery staple"}
+        assert (await client.post("/api/me/password", json=body)).status_code == 200
+        assert (await second.get("/api/me")).status_code == 401
+        assert (await client.get("/api/me")).status_code == 200
+
+
+async def test_account_deletion_removes_everything(app):
+    async with signed_in(app, "gone@example.com") as c:
+        chat = await new_chat(c)
+        await say(c, chat)
+        wrong = await c.post("/api/me/delete", json={"password": "wrong"})
+        assert wrong.status_code == 403
+        await c.post("/api/me/delete", json={"password": "correct horse"})
+        assert (await c.get("/api/me")).status_code == 401
+    async with app.state.services.db.read() as s:
+        assert await s.scalar(select(User)) is None
+
+
+async def test_security_headers(client):
+    reply = await client.get("/")
+    assert "script-src 'self'" in reply.headers["content-security-policy"]
+    assert reply.headers["x-content-type-options"] == "nosniff"
