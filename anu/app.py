@@ -51,7 +51,12 @@ def build_services(settings: Settings, llm=None) -> Services:
         settings=settings,
         db=db,
         cache=cache,
-        files=Files(db, settings.data_dir, settings.max_user_storage_mb * 1024**2),
+        files=Files(
+            db,
+            settings.data_dir,
+            settings.max_user_storage_mb * 1024**2,
+            settings.anu_ocr_language,
+        ),
         llm=llm or LLM(settings),
         gate=Gate(
             settings.max_concurrent_runs,

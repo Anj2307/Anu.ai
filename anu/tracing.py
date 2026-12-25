@@ -45,6 +45,8 @@ class Tracing:
                 tracing_error_callback=self._failed,
             )
             log.info("LangSmith tracing is on, project %s", self.project)
+        else:
+            log.info("LangSmith tracing is off: LANGSMITH_API_KEY is empty")
 
     def on(self):
         """Traces what runs inside. Without a key, nothing is ever sent."""
@@ -57,7 +59,15 @@ class Tracing:
     def _failed(self, exc: Exception):
         if not self._warned:
             self._warned = True
-            log.warning("LangSmith did not accept a trace: %s", type(exc).__name__)
+            hint = ""
+            if re.search(r"\b40[13]\b|Unauthorized|Forbidden", f"{exc!r}"):
+                hint = (
+                    ". Check LANGSMITH_API_KEY, and LANGSMITH_ENDPOINT if your "
+                    "account is not on the US server"
+                )
+            log.warning(
+                "LangSmith did not accept a trace: %s%s", type(exc).__name__, hint
+            )
 
     def close(self):
         if self.client is not None:

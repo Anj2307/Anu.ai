@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import operator
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -48,12 +49,35 @@ class RunContext:
     background: bool = False
     model: str | None = None
     vision: bool = False
+    picture_text: bool = False  # OCR found text in a picture of this chat
     make: str = ""  # "image" or a key of study.MAKERS: the user chose what to make
     documents: list = field(default_factory=list)
     text: str = ""
     cards: list = field(default_factory=list)
     calls: list = field(default_factory=list)
     orders: int = 0
+    # How the reply came about, in order: {"thought": text} and {"step", "detail"}.
+    trail: list = field(default_factory=list)
+    began: float = field(default_factory=time.monotonic)
+    seconds: float = 0  # until the answer itself started
+
+    def think(self, text: str, new: bool) -> bool:
+        """Adds to what the user sees under "Thinking". Never sent to a model."""
+        if new or not self.trail or "thought" not in self.trail[-1]:
+            if not text.strip():
+                return False
+            self.trail.append({"thought": ""})
+            new = True
+        self.trail[-1]["thought"] += text
+        self.emit({"type": "thought", "text": text, "new": new})
+        return True
+
+    def step(self, call: dict, label: str) -> str:
+        # The search words, place or symbol. Long content stays out.
+        words = [str(v) for v in call["args"].values() if isinstance(v, (str, int))]
+        detail = ", ".join(w for w in words if w)[:160]
+        self.trail.append({"step": label, "detail": detail})
+        return detail
 
     def card(self, card: dict):
         if card not in self.cards:
@@ -233,7 +257,13 @@ async def read_page(ctx, a: PageArgs):
 
 async def search_documents(ctx, a: QueryArgs):
     found = await ctx.services.files.search(ctx.documents, a.query, 6)
-    return found or "Nothing in the documents matches."
+    if found:
+        return found
+    # "Who is this about?" shares no word with a CV, so show the documents themselves.
+    parts = await ctx.services.files.search(ctx.documents, a.query, 8, fill=True)
+    return {"note": "No passage has these words. These are parts from all over."} | {
+        "passages": parts
+    }
 
 
 class RememberArgs(BaseModel):

@@ -4,10 +4,14 @@ import asyncio
 import base64
 import io
 import logging
+import re
+import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 from sqlalchemy import and_, func, or_, select
 
+from anu import ocr
 from anu.db import Chunk, File, new_id
 from anu.search import Bm25
 
@@ -15,6 +19,16 @@ log = logging.getLogger(__name__)
 CHUNK, OVERLAP = 1200, 150
 MAX_TEXT = 2_000_000
 MAX_PAGES = 500
+MAX_UNPACKED = 200 * 1024**2
+SCANNED = 25  # a PDF page with fewer letters than this is read as a picture
+OFFICE = {
+    "word/document.xml": "application/vnd.openxmlformats-officedocument"
+    ".wordprocessingml.document",
+    "ppt/presentation.xml": "application/vnd.openxmlformats-officedocument"
+    ".presentationml.presentation",
+    "xl/workbook.xml": "application/vnd.openxmlformats-officedocument"
+    ".spreadsheetml.sheet",
+}
 IMAGE_TYPES = {
     b"\x89PNG\r\n\x1a\n": "image/png",
     b"\xff\xd8\xff": "image/jpeg",
@@ -39,14 +53,23 @@ def detect(name: str, data: bytes) -> tuple[str, str]:
         return "image", "image/webp"
     if data.startswith(b"%PDF-"):
         return "document", "application/pdf"
+    if data.startswith(b"PK\x03\x04"):
+        try:
+            inside = set(zipfile.ZipFile(io.BytesIO(data)).namelist())
+        except zipfile.BadZipFile as exc:
+            raise FileError("This file is damaged.") from exc
+        for part, mime in OFFICE.items():
+            if part in inside:
+                return "document", mime
     if Path(name).suffix.lower() in TEXT_SUFFIXES and b"\0" not in data[:4096]:
         return "document", "text/plain"
-    raise FileError("Only images, PDFs and text or code files are supported.")
+    raise FileError(
+        "Only images, PDF, Word, Excel, PowerPoint and text or code files are "
+        "supported."
+    )
 
 
-def extract_text(mime: str, data: bytes) -> str:
-    if mime != "application/pdf":
-        return data.decode("utf-8", errors="replace")[:MAX_TEXT]
+def pdf_text(data: bytes, language: str) -> str:
     from pypdf import PdfReader
 
     parts, size = [], 0
@@ -55,7 +78,85 @@ def extract_text(mime: str, data: bytes) -> str:
         size += len(parts[-1])
         if size > MAX_TEXT:
             break
-    return "\n\n".join(parts)[:MAX_TEXT].replace("\0", "")
+    scans = [i for i, p in enumerate(parts) if sum(map(str.isalnum, p)) < SCANNED]
+    if scans:
+        found = ocr.read(data, scans[: ocr.MAX_PAGES], language, seconds=150)
+        for i, text in found.items():
+            parts[i] = text or parts[i]
+        if any(found.values()):
+            note = "[Scanned pages were read by OCR, so small mistakes are possible.]"
+            if missing := len(scans) - len(found):
+                note += f"\n[{missing} scanned pages were not read: the file is long.]"
+            parts.insert(0, note)
+    return "\n\n".join(parts)
+
+
+def xml_lines(xml: bytes) -> list[str]:
+    """The paragraphs of a Word or PowerPoint part. Table rows become one line."""
+
+    def text(node) -> str:
+        out = ""
+        for item in node.iter():
+            kind = item.tag.rpartition("}")[2]
+            out += {"t": item.text or "", "tab": "\t", "br": "\n"}.get(kind, "")
+        return out
+
+    lines = []
+
+    def walk(node):
+        for child in node:
+            kind = child.tag.rpartition("}")[2]
+            if kind == "p":
+                lines.append(text(child))
+            elif kind == "tr":
+                cells = [c for c in child if c.tag.rpartition("}")[2] == "tc"]
+                lines.append(" | ".join(text(c).strip() for c in cells))
+            else:
+                walk(child)
+
+    walk(ElementTree.fromstring(xml))
+    return lines
+
+
+def office_text(mime: str, data: bytes) -> str:
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    if sum(i.file_size for i in archive.infolist()) > MAX_UNPACKED:
+        raise FileError("This file is too large to open.")
+    if mime.endswith("sheet"):
+        from openpyxl import load_workbook
+
+        lines, size = [], 0
+        book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        for sheet in book:
+            lines.append(f"\nSheet: {sheet.title}")
+            for row in sheet.iter_rows(values_only=True):
+                if any(v is not None for v in row):
+                    lines.append(" | ".join("" if v is None else str(v) for v in row))
+                    size += len(lines[-1])
+                if size > MAX_TEXT:
+                    return "\n".join(lines)
+        return "\n".join(lines) if size else ""
+    if mime.endswith("document"):
+        return "\n".join(xml_lines(archive.read("word/document.xml")))
+    slides = {
+        int(found[1]): name
+        for name in archive.namelist()
+        if (found := re.fullmatch(r"ppt/slides/slide(\d+)\.xml", name))
+    }
+    parts = {n: "\n".join(xml_lines(archive.read(slides[n]))) for n in sorted(slides)}
+    return "\n\n".join(f"Slide {n}\n{t}" for n, t in parts.items() if t.strip())
+
+
+def extract_text(mime: str, data: bytes, language: str = "") -> str:
+    if mime.startswith("image/"):
+        text = ocr.read(data, None, language, seconds=30).get(0, "")
+    elif mime == "application/pdf":
+        text = pdf_text(data, language)
+    elif mime in OFFICE.values():
+        text = office_text(mime, data)
+    else:
+        text = data.decode("utf-8", errors="replace")
+    return text[:MAX_TEXT].replace("\0", "")
 
 
 def split_text(text: str) -> list[str]:
@@ -79,30 +180,44 @@ def split_text(text: str) -> list[str]:
 
 
 class Files:
-    def __init__(self, db, data_dir: Path, user_quota: int):
+    def __init__(self, db, data_dir: Path, user_quota: int, ocr_language=""):
         self.db = db
         self.root = data_dir / "files"
         self.quota = user_quota
+        self.ocr_language = ocr_language
         self._indexes: dict[tuple, tuple[Bm25, list]] = {}
 
     def path(self, file_id: str) -> Path:
         return self.root / file_id[:2] / file_id
 
     async def save(
-        self, user_id, name, data: bytes, conversation_id=None, project_id=None
+        self,
+        user_id,
+        name,
+        data: bytes,
+        conversation_id=None,
+        project_id=None,
+        chunks: list[str] | None = None,
     ) -> File:
+        """Checks, reads and stores a file. With `chunks` it is not read again."""
         if not data:
             raise FileError("The file is empty.")
         kind, mime = detect(name, data)
-        chunks = []
-        if kind == "document":
+        if chunks is None:
+            text = ""
             try:
-                text = await asyncio.to_thread(extract_text, mime, data)
+                text = await asyncio.to_thread(
+                    extract_text, mime, data, self.ocr_language
+                )
+            except FileError:
+                raise
             except Exception as exc:
-                raise FileError("This file could not be read.") from exc
+                log.warning("Could not read a %s file: %r", mime, exc)
+                if kind == "document":
+                    raise FileError("This file could not be read.") from exc
             chunks = split_text(text)
-            if not chunks:
-                raise FileError("No text was found. Scanned PDFs are not supported.")
+        if kind == "document" and not chunks:
+            raise FileError("No text was found in this file, not even by OCR.")
 
         file = File(
             id=new_id(),
@@ -142,7 +257,12 @@ class Files:
             data = await asyncio.to_thread(self.path(file_id).read_bytes)
         except FileNotFoundError:
             raise FileError("File not found.")
-        return await self.save(user_id, file.name, data, conversation_id)
+        async with self.db.read() as s:
+            rows = await s.scalars(
+                select(Chunk.text).where(Chunk.file_id == file_id).order_by(Chunk.ord)
+            )
+            chunks = list(rows)
+        return await self.save(user_id, file.name, data, conversation_id, chunks=chunks)
 
     @staticmethod
     def _write(path: Path, data: bytes):
@@ -194,6 +314,17 @@ class Files:
                 .order_by(File.created_at)
             )
             return list(rows)
+
+    async def text(self, file_id: str, limit: int) -> str:
+        """The start of what was read in a file."""
+        async with self.db.read() as s:
+            parts = await s.scalars(
+                select(Chunk.text)
+                .where(Chunk.file_id == file_id)
+                .order_by(Chunk.ord)
+                .limit(limit // CHUNK + 1)
+            )
+            return "\n".join(parts)[:limit]
 
     async def search(
         self, docs: list[File], query: str, k: int = 5, fill: bool = False

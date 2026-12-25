@@ -145,6 +145,7 @@ async def test_older_database_is_upgraded_in_place(tmp_path):
     for table in ("conversations", "files"):
         old.execute(f"DROP INDEX ix_{table}_project_id")
         old.execute(f"ALTER TABLE {table} DROP COLUMN project_id")
+    old.execute("ALTER TABLE users DROP COLUMN style")
     old.execute("INSERT INTO users VALUES ('u','e','p','','','','',0,0,0,0)")
     old.commit()
     old.close()

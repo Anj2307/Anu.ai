@@ -67,7 +67,7 @@ async def test_bad_files_are_refused(client):
     writer.add_blank_page(100, 100)
     writer.write(blank)
     reply = await upload(client, "scan.pdf", blank.getvalue())
-    assert "Scanned" in reply.json()["detail"]
+    assert "No text was found" in reply.json()["detail"]
 
 
 async def test_deleting_a_chat_removes_its_files_from_disk(app, client):

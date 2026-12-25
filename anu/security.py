@@ -69,8 +69,9 @@ class SecurityMiddleware:
                 out["X-Content-Type-Options"] = "nosniff"
                 out["Referrer-Policy"] = "same-origin"
                 out["Permissions-Policy"] = "microphone=(self), camera=(self)"
-                if scope["path"].startswith("/api/"):
-                    out.setdefault("Cache-Control", "no-store")
+                # Without a rule, browsers keep an old script after an update.
+                private = scope["path"].startswith("/api/")
+                out.setdefault("Cache-Control", "no-store" if private else "no-cache")
             await send(message)
 
         if scope["method"] not in ("GET", "HEAD", "OPTIONS"):

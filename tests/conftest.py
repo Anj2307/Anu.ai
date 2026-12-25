@@ -17,6 +17,7 @@ class FakeLLM:
         self.script = []
         self.seen = []
         self.tools = []
+        self.thoughts = []  # reasoning sent before each reply
         self.delay = 0
         self.default = "Hello from Anu"
 
@@ -27,6 +28,10 @@ class FakeLLM:
         step = self.script.pop(0) if self.script else self.default
         if isinstance(step, Exception):
             raise step
+        name = f"reply{len(self.seen)}"  # real replies have one id throughout
+        for thought in self.thoughts.pop(0) if self.thoughts else []:
+            kept = {"reasoning_content": thought}
+            yield AIMessageChunk("", id=name, additional_kwargs=kept)
         if isinstance(step, str):
             for word in step.split(" "):
                 await asyncio.sleep(self.delay)
@@ -59,6 +64,7 @@ def settings(tmp_path):
         data_dir=tmp_path,
         serpapi_api_key="",
         langsmith_api_key="",
+        anu_ocr_language="",
         redis_url="",
         anu_worker=False,
         runs_per_minute=1000,

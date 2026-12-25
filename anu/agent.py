@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from datetime import datetime
 from typing import Annotated, TypedDict
 
@@ -13,10 +14,10 @@ from langgraph.runtime import Runtime
 from langsmith.run_helpers import trace
 from pydantic import ValidationError
 
-from anu import study
+from anu import study, styles
 from anu.commerce import IST
 from anu.db import new_id
-from anu.llm import LLMError, text_of
+from anu.llm import LLMError, Offline, text_of, thought_of
 from anu.tools import RunContext, tools_for
 
 log = logging.getLogger(__name__)
@@ -56,6 +57,54 @@ def read_args(reply, tool) -> dict:
     return args.get("arguments", args)
 
 
+def without_pictures(messages: list) -> list:
+    """Leaves the text that OCR found in them."""
+    out = []
+    for m in messages:
+        if isinstance(m.content, list):
+            m = HumanMessage(
+                text_of(m)
+                + "\n[The picture itself cannot be opened right now. Use the "
+                "text read from it. If that is not enough, say so.]"
+            )
+        out.append(m)
+    return out
+
+
+async def stream(messages, specs, ctx: RunContext):
+    """The model's chunks. When no model can look at pictures, their text must do."""
+    if ctx.vision:
+        started = False
+        try:
+            async for chunk in ctx.services.llm.stream(
+                messages, specs, ctx.model, True
+            ):
+                started = True
+                yield chunk
+            return
+        except Offline:
+            raise
+        except LLMError:
+            if started or not ctx.picture_text:
+                raise
+            ctx.vision = False
+    if ctx.picture_text:
+        messages = without_pictures(messages)
+    async for chunk in ctx.services.llm.stream(messages, specs, ctx.model, False):
+        yield chunk
+
+
+async def ask(messages, specs, ctx: RunContext):
+    """Yields the model's chunks, passing its reasoning on to the user."""
+    source = None
+    async for chunk in stream(messages, specs, ctx):
+        if thought := thought_of(chunk):
+            # A new id means that another model took over.
+            if ctx.think(thought, new=source != (chunk.id,)):
+                source = (chunk.id,)
+        yield chunk
+
+
 async def plan_make(state: State, ctx: RunContext) -> AIMessage:
     """The user picked what to make, so the model only fills in that one tool."""
     [tool] = tools_for(ctx).values()
@@ -64,9 +113,7 @@ async def plan_make(state: State, ctx: RunContext) -> AIMessage:
     for _ in range(1 if ctx.make == "image" else 3):
         try:
             whole = None
-            async for chunk in ctx.services.llm.stream(
-                messages, specs, ctx.model, ctx.vision
-            ):
+            async for chunk in ask(messages, specs, ctx):
                 whole = chunk if whole is None else whole + chunk
             args = read_args(whole, tool)
             if ctx.make in GAMES:
@@ -105,11 +152,12 @@ async def call_model(state: State, runtime: Runtime[RunContext]):
         ctx.text += "\n\n"
         ctx.emit({"type": "token", "text": "\n\n"})
     whole = None
-    async for chunk in ctx.services.llm.stream(
-        state["messages"], specs, ctx.model, ctx.vision
-    ):
+    answering = False
+    async for chunk in ask(state["messages"], specs, ctx):
         whole = chunk if whole is None else whole + chunk
         if text := text_of(chunk):
+            if not answering:
+                answering, ctx.seconds = True, time.monotonic() - ctx.began
             ctx.text += text
             ctx.emit({"type": "token", "text": text})
     reply = AIMessage(
@@ -128,6 +176,7 @@ async def call_tools(state: State, runtime: Runtime[RunContext]):
     async def run(call):
         tool = tools.get(call["name"])
         step = {"id": call["id"], "label": tool.label if tool else "Trying a tool"}
+        step["detail"] = ctx.step(call, step["label"])
         ctx.emit({"type": "step", **step, "done": False})
         if tool is None:
             result = f"Error: there is no tool named {call['name']}."
@@ -146,6 +195,7 @@ async def call_tools(state: State, runtime: Runtime[RunContext]):
             }
         )
         ctx.emit({"type": "step", **step, "done": True})
+        ctx.seconds = time.monotonic() - ctx.began
         return ToolMessage(content=result, tool_call_id=call["id"], name=call["name"])
 
     calls = message.tool_calls
@@ -262,6 +312,7 @@ def system_prompt(
     known = "\n".join(f"- {k}: {v}" for k, v in profile.items() if v)
     if known:
         parts.append("The user's profile:\n" + known)
+    parts.append(styles.prompt(user.style))
     if user.instructions:
         parts.append("The user's own instructions:\n" + user.instructions)
     if project:

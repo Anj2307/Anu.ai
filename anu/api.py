@@ -37,6 +37,7 @@ from anu.limits import rate_limit
 from anu.runs import RunError, message_dict
 from anu.security import hash_password, hash_token, new_token, verify_password
 from anu.study import CARDS, as_markdown
+from anu.styles import STYLES
 from anu.tools import ToolError, add_task
 
 router = APIRouter(prefix="/api")
@@ -169,6 +170,7 @@ async def me(user: Me, svc: Svc):
         "email": user.email,
         "name": user.name,
         "instructions": user.instructions,
+        "style": user.style or "",
         "models": svc.settings.models,
         "web_search": bool(svc.settings.tavily_api_key),
         "images": svc.settings.anu_image_model != "off",
@@ -182,6 +184,7 @@ async def me(user: Me, svc: Svc):
 class Profile(BaseModel):
     name: str | None = Field(None, max_length=80)
     instructions: str | None = Field(None, max_length=3000)
+    style: Literal["", *STYLES] | None = None
 
 
 @router.patch("/me")

@@ -127,7 +127,11 @@ async def create_image(ctx, a: ImageArgs) -> str:
         if kind != "image" or len(data) > MAX_BYTES:
             raise ImageError("The image service sent something that is not an image.")
         file = await ctx.services.files.save(
-            ctx.user.id, file_name(a.prompt, mime), data, ctx.conversation_id
+            ctx.user.id,
+            file_name(a.prompt, mime),
+            data,
+            ctx.conversation_id,
+            chunks=[],
         )
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code

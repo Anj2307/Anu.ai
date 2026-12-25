@@ -122,10 +122,25 @@ input:not([type=file]), textarea, select { background: var(--raised); border: 1p
 .actions .icon { width: 32px; height: 32px; }
 .actions svg { width: 17px; height: 17px; }
 .actions .on { color: var(--brand); }
-.steps { display: grid; gap: 4px; color: var(--soft); font-size: 14px; margin-bottom: 8px; }
-.steps:empty { display: none; }
-.steps div { display: flex; align-items: center; gap: 8px; }
-.steps svg { width: 15px; height: 15px; }
+.thinking { color: var(--soft); font-size: 14px; margin-bottom: 8px; }
+.thinking summary { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; padding: 4px 8px; margin-left: -8px; border-radius: 8px; cursor: pointer; list-style: none; }
+.thinking summary::-webkit-details-marker { display: none; }
+.thinking summary:hover { background: var(--hover); color: var(--ink); }
+.thinking .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thinking svg { width: 15px; height: 15px; flex: none; }
+.thinking summary svg { transition: rotate .15s; }
+.thinking[open] summary svg { rotate: 180deg; }
+/* Nothing to unfold yet, so no arrow. */
+.thinking:has(.trail:empty) summary { pointer-events: none; }
+.thinking:has(.trail:empty) summary svg, .trail:empty { display: none; }
+.trail { display: grid; gap: 10px; margin: 6px 0 14px; padding-left: 14px; border-left: 2px solid var(--line); max-height: 45dvh; overflow-y: auto; }
+.trail .md { font-size: 14px; min-width: 0; }
+.trail .step { display: flex; align-items: baseline; gap: 8px; }
+.trail .step > :first-child { flex: none; align-self: flex-start; margin-top: 4px; }
+.trail small { display: block; overflow-wrap: anywhere; opacity: .85; }
+.dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); animation: pulse 1.2s ease-in-out infinite; }
+.md .dot { margin-left: 5px; vertical-align: baseline; }
+@keyframes pulse { 50% { scale: .6; opacity: .55; } }
 .spin { width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { rotate: 1turn; } }
 .picture { margin: 0 0 8px; width: fit-content; max-width: 100%; }
@@ -261,7 +276,7 @@ dialog::backdrop { background: rgb(8 16 14 / .5); }
   .bottom, .scroll { padding-left: 12px; padding-right: 12px; }
   .learn { padding: 16px 14px; }
 }
-@media (max-width: 460px) { #make-image { padding: 0 9px; } #make-image span { display: none; } }
+@media (max-width: 460px) { .pill { padding: 0 9px; } .pill span { display: none; } }
 @media (min-width: 761px) { .scrim { display: none; } }
 @media (hover: none) { .user .actions, .chat .icon { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 3s !important; transition: none !important; } }

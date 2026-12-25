@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     redis_url: str = ""
 
+    # Reads scanned PDFs and photos on this computer. "devanagari" is for Hindi, Marathi
+    # and English. Others: ta, te, arabic, latin, korean, cyrillic, th, or en for
+    # English only. Empty: off.
+    anu_ocr_language: str = "devanagari"
+
     # Security
     anu_cookie_secure: bool = False  # set to true when served over HTTPS
     anu_allow_signup: bool = True

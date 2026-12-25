@@ -68,6 +68,7 @@ class User(Base):
     phone: Mapped[str] = mapped_column(default="")
     address: Mapped[str] = mapped_column(default="")
     instructions: Mapped[str] = mapped_column(default="")
+    style: Mapped[str | None] = mapped_column(String(20))  # a key of styles.STYLES
     autopay: Mapped[bool] = mapped_column(default=False)
     limit_per_order: Mapped[int] = mapped_column(default=0)
     limit_per_day: Mapped[int] = mapped_column(default=0)

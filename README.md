@@ -25,7 +25,11 @@ uvicorn --factory anu.app:create_app --port 8000
 - Projects: chats that share files and instructions
 - Library: every file in one place, plus saved prompts (type `/` to use one)
 - Branch a chat from any reply
-- Images, PDFs, text and code files, plus a knowledge base for all chats
+- Images, PDF, Word, Excel, PowerPoint, text and code files, plus a knowledge base for all
+  chats. Scanned pages and photos are read by OCR on your own computer
+- An arrow above each reply that shows how Anu got there: the model's reasoning and the
+  tools it used. Shared links leave this out
+- Reply styles, from professional to blunt or rude, set by a button or by asking in the chat
 - Learning tools: quizzes, flashcards (with Anki export), flowcharts, a matching game and
   a word game, from any topic or from your own notes
 - Creating images, free or with a paid OpenRouter model that can also change them
@@ -63,6 +67,7 @@ live.py ....... stocks, weather, prices         worker.py ... tracking and tasks
 files.py ...... uploads and document search     memory.py ... long-term memory
 cache.py ...... memory or Redis                 limits.py ... rate limits and queue
 security.py ... passwords, tokens, headers      db.py ....... SQLite or PostgreSQL
+ocr.py ........ scans and photos to text        styles.py .... how Anu talks
 tracing.py .... optional LangSmith tracing
 ```
 

@@ -24,6 +24,24 @@ def text_of(message) -> str:
     return "".join(p.get("text", "") for p in content if isinstance(p, dict))
 
 
+def thought_of(message) -> str:
+    """What a reasoning model wrote to itself before answering."""
+    return message.additional_kwargs.get("reasoning_content") or ""
+
+
+class ChatModel(ChatOpenAI):
+    """ChatOpenAI drops the reasoning that OpenRouter and others send, so keep it."""
+
+    def _convert_chunk_to_generation_chunk(self, chunk, *args, **kwargs):
+        made = super()._convert_chunk_to_generation_chunk(chunk, *args, **kwargs)
+        choices = chunk.get("choices")
+        delta = (choices[0].get("delta") if choices else None) or {}
+        thought = delta.get("reasoning") or delta.get("reasoning_content")
+        if made and isinstance(thought, str):
+            made.message.additional_kwargs["reasoning_content"] = thought
+        return made
+
+
 class Offline(LLMError):
     """The provider could not be reached at all, so trying again may help."""
 
@@ -37,12 +55,12 @@ def is_offline(error) -> bool:
 class LLM:
     def __init__(self, settings):
         self.settings = settings
-        self._clients: dict[str, ChatOpenAI] = {}
+        self._clients: dict[str, ChatModel] = {}
         self._resting: dict[str, float] = {}
 
     def _client(self, model: str):
         if model not in self._clients:
-            self._clients[model] = ChatOpenAI(
+            self._clients[model] = ChatModel(
                 base_url=self.settings.llm_base_url,
                 api_key=self.settings.openrouter_api_key,
                 model=model,

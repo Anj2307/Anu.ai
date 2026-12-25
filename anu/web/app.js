@@ -11,6 +11,7 @@ const PATHS = {
   share: "M12 15V4M8 8l4-4 4 4M5 13v6h14v-6",
   dots: "M5 12h.01M12 12h.01M19 12h.01",
   down: "M12 5v14M6 13l6 6 6-6",
+  chevron: "M6 9l6 6 6-6",
   up: "M12 19V5M6 11l6-6 6 6",
   stop: "M7 7h10v10H7z",
   plus: "M12 5v14M5 12h14",
@@ -37,6 +38,7 @@ const PATHS = {
   cards: "M8 8h12v12H8zM5 16H4V4h12v1",
   flow: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4",
   game: "M8 7h8a5 5 0 0 1 5 6l-1 4c-1 2-3 1-4-1l-1-1H9l-1 1c-1 2-3 3-4 1l-1-4a5 5 0 0 1 5-6zM8 10v3M6.5 11.5h3M16 11.5h.01",
+  tone: "M4 5h16v11H11l-5 4v-4H4zM9 9.5h.01M15 9.5h.01M9 12.5c2 1.5 4 1.5 6 0",
   letters: "M5 7V5h14v2M12 5v14M9 19h6",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15 9h.01",
 };
@@ -118,6 +120,7 @@ const guard = (fn) => async (...args) => {
 const state = {
   me: null, chats: [], next: null, chat: null, messages: [],
   live: new Map(), // chat id -> reply being streamed
+  opened: new Set(), // ids of replies whose thinking is unfolded
   make: "", uploads: [], view: 0, project: null, projects: [],
 };
 const streaming = () => state.chat && state.live.has(state.chat.id);
@@ -238,8 +241,10 @@ function picture(card) {
 
 function assistantMessage(m, last) {
   const node = el("article", { class: "msg" });
-  if (m.steps?.length) {
-    node.append(el("div", { class: "steps" }, [...new Set(m.steps)].map((s) => el("div", {}, icon("check"), s))));
+  if (m.trail?.length) {
+    const box = thinkingBox(m.trail, state.opened.has(m.id), () => state.opened[box.node.open ? "add" : "delete"](m.id));
+    box.took(m.seconds);
+    node.append(box.node);
   }
   if (m.content) {
     const body = el("div", { class: "md" });
@@ -444,40 +449,138 @@ function setupVoice() {
 
 // ---- replies ----
 
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** How a reply came about: the model's own thoughts and the tools it used, behind an arrow. */
+function thinkingBox(trail = [], open = false, ontoggle) {
+  const mark = el("span", { class: "dot" });
+  const label = el("span", { class: "label" });
+  const list = el("div", { class: "trail" });
+  const node = el("details", { class: "thinking", open, ontoggle }, el("summary", {}, mark, label, icon("chevron")), list);
+  const box = { node, list, thoughts: false };
+  box.title = (text, busy) => { label.textContent = text; mark.hidden = !busy; };
+  box.took = (seconds) => {
+    const s = Math.round(seconds);
+    const time = s < 60 ? `${s} second${s === 1 ? "" : "s"}` : `${Math.floor(s / 60)} min ${s % 60} s`;
+    box.title(s < 1 ? "How Anu got here" : `${box.thoughts ? "Thought" : "Worked"} for ${time}`, false);
+  };
+  box.thought = () => {
+    box.thoughts = true;
+    const part = el("div", { class: "md" });
+    list.append(part);
+    return part;
+  };
+  box.step = ({ step, detail }, done = true) => {
+    const row = el("div", { class: "step" }, done ? icon("check") : el("span", { class: "spin" }),
+      el("span", {}, step, detail ? el("small", {}, detail) : null));
+    list.append(row);
+    return row;
+  };
+  for (const item of trail) {
+    if (item.step) box.step(item);
+    else renderMarkdown(box.thought(), item.thought);
+  }
+  return box;
+}
+
+/** Puts the moving dot right after the last word. */
+function placeDot(body) {
+  let at = body;
+  while (/^(P|UL|OL|LI|H\d|PRE|BLOCKQUOTE|TABLE|TBODY|THEAD|TR|TD|TH)$/.test(at.lastElementChild?.tagName)) {
+    const last = at.lastChild;
+    if (last.nodeType === Node.TEXT_NODE && last.data.trim()) break;
+    at = at.lastElementChild;
+  }
+  if (at.tagName === "PRE") at = at.lastElementChild || at;
+  const dot = el("span", { class: "dot", "aria-hidden": "true" });
+  // The dot is new on every repaint, so the pulse takes its place from the clock.
+  dot.style.animationDelay = `${-(performance.now() % 1200)}ms`;
+  at.append(dot);
+}
+
 function liveReply() {
-  const steps = el("div", { class: "steps" });
+  const box = thinkingBox();
   const body = el("div", { class: "md" });
-  const status = el("div", {}, el("span", { class: "spin" }), "Thinking");
-  steps.append(status);
   const cards = el("div");
-  const live = { node: el("article", { class: "msg", "aria-busy": "true" }, steps, body, cards), text: "", error: "" };
+  const live = { node: el("article", { class: "msg", "aria-busy": "true" }, box.node, body, cards), text: "", error: "", box };
   const rows = new Map();
+  const began = performance.now();
   let frame = 0;
+  let rest = 0;
+  let shown = 0;
+  let thought = null;
+  let thoughtText = "";
+  let thoughtNew = false;
+  box.title("Thinking", true);
+
+  // Text arrives in lumps. It is written out evenly, and never falls far behind.
+  const paint = () => {
+    frame = 0;
+    const start = performance.now();
+    if (start < rest) return next();
+    const follow = nearBottom();
+    if (thoughtNew) {
+      thoughtNew = false;
+      const inner = box.list.scrollHeight - box.list.scrollTop - box.list.clientHeight < 40;
+      renderMarkdown(thought, thoughtText);
+      if (inner) box.list.scrollTop = box.list.scrollHeight;
+    }
+    const behind = live.text.length - shown;
+    if (behind > 0) {
+      shown += calm.matches ? behind : Math.max(Math.min(2, behind), Math.ceil(behind / 10));
+      if (/[\udc00-\udfff]/.test(live.text[shown] || "")) shown++; // never half an emoji
+      renderMarkdown(body, live.text.slice(0, shown));
+      if (live.text.trim()) placeDot(body);
+    }
+    if (follow && live.node.isConnected) toBottom();
+    rest = performance.now() + 2 * (performance.now() - start); // long replies repaint less often
+    if (shown < live.text.length) next();
+  };
+  const next = () => { frame ||= requestAnimationFrame(paint); };
+
   live.handle = (event) => {
     if (event.type === "token") {
+      const first = !live.text.trim();
       live.text += event.text;
-      status.hidden = Boolean(live.text.trim());
-      // Repaint at most once per frame, however fast text arrives.
-      frame ||= requestAnimationFrame(() => {
-        frame = 0;
-        const follow = nearBottom();
-        renderMarkdown(body, live.text);
-        if (follow && live.node.isConnected) toBottom();
-      });
+      if (live.text.trim() && (first || live.waiting)) {
+        live.waiting = false;
+        box.took((performance.now() - began) / 1000);
+        box.node.hidden = !box.list.childElementCount;
+      }
+      next();
     } else if (event.type === "status") {
-      status.hidden = false;
-      steps.append(status);
+      live.waiting = true;
+      box.node.hidden = false;
+      box.title("Thinking", true);
+    } else if (event.type === "thought") {
+      if (event.new || !thought) {
+        if (thoughtNew) renderMarkdown(thought, thoughtText);
+        [thought, thoughtText] = [box.thought(), ""];
+      }
+      thoughtText += event.text;
+      thoughtNew = true;
+      next();
     } else if (event.type === "step") {
-      status.hidden = true;
-      const row = rows.get(event.id) || el("div");
-      row.replaceChildren(event.done ? icon("check") : el("span", { class: "spin" }), event.label);
-      if (!rows.has(event.id)) steps.append(row);
+      const item = { step: event.label, detail: event.detail };
+      const old = rows.get(event.id);
+      const row = box.step(item, event.done);
+      old?.replaceWith(row);
       rows.set(event.id, row);
+      if (!event.done) box.title(event.detail ? `${event.label}: ${event.detail}` : event.label, true);
     } else if (event.type === "card") {
       const drawn = drawCard(event.card);
       if (drawn) cards.append(drawn);
     } else if (event.type === "error") {
       live.error = event.text;
+    } else if (event.type === "done") {
+      live.id = event.message?.id;
+    }
+  };
+  /** Lets the last words finish writing, but never holds the reply up for long. */
+  live.settle = async () => {
+    const until = performance.now() + 1200;
+    while (shown < live.text.length && !document.hidden && live.node.isConnected && performance.now() < until) {
+      await new Promise((done) => setTimeout(done, 30));
     }
   };
   live.end = () => cancelAnimationFrame(frame);
@@ -504,7 +607,9 @@ async function reply(body) {
     if (!error.status) await waitUntilIdle(chat.id);
   }
   voice?.push(live.text, true);
+  if (!live.error) await live.settle();
   live.end();
+  if (live.id && live.box.node.open) state.opened.add(live.id); // stays open if it was
   state.live.delete(chat.id);
   if (state.chat?.id === chat.id) {
     await loadMessages(chat.id, live.error).catch(() => drawMessages());
@@ -643,6 +748,30 @@ function setMake(make, hint) {
   $("learn").replaceChildren(icon(maker ? maker[0] : "learn"), el("span", {}, maker ? maker[1] : "Learn"));
   $("input").placeholder = hint || maker?.[2] || (make ? "Describe the image you want" : "Message Anu");
 }
+
+// How Anu talks. The keys are the same as in anu/styles.py.
+const STYLES = {
+  "": ["Normal", "Clear and warm"],
+  professional: ["Professional", "Polished and businesslike"],
+  friendly: ["Friendly", "Relaxed, like a good friend"],
+  honest: ["Blunt and honest", "The real opinion, not softened"],
+  rude: ["Rude and funny", "Roasts you, but still helps"],
+  short: ["Short", "Just the answer"],
+  teacher: ["Patient teacher", "Step by step, with examples"],
+};
+
+function drawStyle() {
+  const style = state.me?.style || "";
+  $("style").setAttribute("aria-pressed", String(Boolean(style)));
+  $("style").replaceChildren(icon("tone"), el("span", {}, style ? STYLES[style][0] : "Style"));
+}
+
+const setStyle = guard(async (style) => {
+  await api("PATCH", "me", { style });
+  state.me.style = style;
+  drawStyle();
+  toast(style ? `Anu's style is now: ${STYLES[style][0]}` : "Anu talks normally again");
+});
 
 function updateSend() {
   const button = $("send");
@@ -1039,13 +1168,15 @@ const openSettings = guard(async () => {
   dictation.addEventListener("change", () => { localStorage.dictation = dictation.value; });
   const instructions = el("textarea", { maxlength: "3000", placeholder: "For example: keep answers short. I am learning Python." });
   instructions.value = state.me.instructions;
+  const style = el("select", {}, Object.entries(STYLES).map(([key, [label, about]]) => el("option", { value: key }, `${label}: ${about.toLowerCase()}`)));
+  style.value = state.me.style;
 
   const profile = el("form", { class: "list", onsubmit: guard(async (event) => {
     event.preventDefault();
     await api("PATCH", "me", Object.fromEntries(new FormData(event.target)));
     await loadMe();
     toast("Saved");
-  }) }, field("Name", "name", input(state.me.name)), field("How should Anu answer you?", "instructions", instructions),
+  }) }, field("Name", "name", input(state.me.name)), field("Style", "style", style), field("What else should Anu know or do?", "instructions", instructions),
   el("div", { class: "row" }, el("button", { class: "primary" }, "Save")));
 
   const newMemory = el("input", { placeholder: "Add a fact about you", "aria-label": "New memory", maxlength: "400" });
@@ -1059,7 +1190,7 @@ const openSettings = guard(async () => {
       await api("POST", "memories", { text: newMemory.value });
     }) }, newMemory, el("button", { class: "secondary" }, "Add")));
 
-  const picker = el("input", { type: "file", hidden: true, accept: ".pdf,.txt,.md,.csv,.json" });
+  const picker = el("input", { type: "file", hidden: true, accept: ".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.json" });
   picker.addEventListener("change", again(async () => {
     const form = new FormData();
     form.append("file", picker.files[0]);
@@ -1265,6 +1396,7 @@ async function loadMe() {
   $("account-name").textContent = state.me.name || state.me.email;
   $("greeting").textContent = name ? `What can I do for you, ${name}?` : "What can I do for you?";
   $("make-image").hidden = !state.me.images;
+  drawStyle();
   $("ideas").replaceChildren(...IDEAS.filter(([, , needs]) => !needs || state.me[needs]).map(([title, text, , make]) =>
     el("button", { type: "button", onclick: () => {
       $("input").value = text;
@@ -1333,6 +1465,12 @@ function setup() {
     ]);
   });
 
+  $("style").addEventListener("click", () => {
+    if (!$("menu").hidden) return void ($("menu").hidden = true);
+    openMenu($("style"), Object.entries(STYLES).map(([style, [label]]) =>
+      [style === (state.me.style || "") ? "check" : "tone", label, () => setStyle(style)]));
+  });
+
   $("composer").addEventListener("submit", (event) => {
     event.preventDefault();
     if (streaming()) {
@@ -1382,7 +1520,7 @@ function setup() {
   let timer;
   $("search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(loadChats, 250); });
   addEventListener("click", (event) => {
-    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu, #learn")) $("menu").hidden = true;
+    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu, #learn, #style")) $("menu").hidden = true;
   });
   addEventListener("popstate", route);
   addEventListener("keydown", (event) => {
