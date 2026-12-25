@@ -25,6 +25,7 @@ from anu.catalog import CATEGORIES
 from anu.commerce import IST, CommerceError
 from anu.db import Conversation, McpAction, Task, User, now
 from anu.files import FileError
+from anu.images import ImageArgs, ImageError, create_image
 
 log = logging.getLogger(__name__)
 MAX_TASKS = 20
@@ -47,6 +48,7 @@ class RunContext:
     background: bool = False
     model: str | None = None
     vision: bool = False
+    make_image: bool = False  # the user pressed Create image
     documents: list = field(default_factory=list)
     text: str = ""
     cards: list = field(default_factory=list)
@@ -100,7 +102,13 @@ class Tool:
                 f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()
             )
             return f"Error: wrong arguments: {problems}"
-        except (ToolError, CommerceError, FileError, live.LiveError) as exc:
+        except (
+            ToolError,
+            CommerceError,
+            FileError,
+            ImageError,
+            live.LiveError,
+        ) as exc:
             return f"Error: {exc}"
         except Exception:
             log.exception("Tool %s failed", self.name)
@@ -169,7 +177,8 @@ async def tavily(ctx, path: str, body: dict, seconds: int) -> dict:
 
     async def load():
         token = ctx.services.settings.tavily_api_key
-        async with httpx.AsyncClient(timeout=30) as http:
+        transport = httpx.AsyncHTTPTransport(retries=2)  # only failed connections
+        async with httpx.AsyncClient(timeout=30, transport=transport) as http:
             response = await http.post(
                 f"https://api.tavily.com/{path}",
                 headers={"Authorization": f"Bearer {token}"},
@@ -603,10 +612,25 @@ DOCUMENT_TOOL = Tool(
 )
 
 
+IMAGE_TOOL = Tool(
+    "create_image",
+    "Draw a picture, or change the newest one in this chat. Use it only when the user "
+    "wants an image. Never for sexual images, or for ones that could mislead people "
+    "about a real person.",
+    "Creating the image",
+    create_image,
+    ImageArgs,
+)
+
+
 def tools_for(ctx: RunContext) -> dict[str, Tool]:
+    if ctx.make_image:
+        return {IMAGE_TOOL.name: IMAGE_TOOL}
     tools = [CALCULATOR, REMEMBER, *LIVE_TOOLS]
     if not ctx.background:
         tools.append(CREATE_TASK)
+        if ctx.services.settings.anu_image_model != "off":
+            tools.append(IMAGE_TOOL)
     if ctx.services.settings.tavily_api_key:
         tools += WEB_TOOLS
     if ctx.services.settings.serpapi_api_key:

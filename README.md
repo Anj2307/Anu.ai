@@ -26,6 +26,7 @@ uvicorn --factory anu.app:create_app --port 8000
 - Library: every file in one place, plus saved prompts (type `/` to use one)
 - Branch a chat from any reply
 - Images, PDFs, text and code files, plus a knowledge base for all chats
+- Creating images, free or with a paid OpenRouter model that can also change them
 - Memory and personal instructions
 - Web search (with a Tavily key) and an exact calculator
 - Several models with automatic fallback
@@ -55,10 +56,12 @@ agent.py ...... LangGraph loop: model -> tools -> model
 tools.py ...... what the agent can do, and what counts as untrusted
 llm.py ........ model streaming, fallback, resting failed models
 library.py .... projects, library, prompts, branching
+images.py ..... creating images
 live.py ....... stocks, weather, prices         worker.py ... tracking and tasks
 files.py ...... uploads and document search     memory.py ... long-term memory
 cache.py ...... memory or Redis                 limits.py ... rate limits and queue
 security.py ... passwords, tokens, headers      db.py ....... SQLite or PostgreSQL
+tracing.py .... optional LangSmith tracing
 ```
 
 - **Speed:** web searches are cached and identical requests share one lookup. Document
@@ -71,6 +74,17 @@ security.py ... passwords, tokens, headers      db.py ....... SQLite or PostgreS
   Writes from other sites are refused, a strict content policy blocks injected scripts,
   and file types are checked by content. A chat that has read a web page or file can
   only *suggest* memories, so hidden instructions cannot plant them.
+
+## Finding problems with LangSmith
+
+Add `LANGSMITH_API_KEY` from <https://smith.langchain.com> to `.env` and restart. Every
+reply then appears in the LangSmith project `anu` with its model calls, tool calls, times
+and errors, grouped by chat. Failed tools are marked as errors, so you can filter for them.
+
+This sends the chats of all users to LangSmith. Images, email addresses and Indian phone
+numbers are removed first, but names, addresses and other text are not. Set
+`LANGSMITH_HIDE_CONTENT=true` to send only timings, names and errors. Tell your users
+before you switch it on for other people.
 
 ## Running it for other people
 

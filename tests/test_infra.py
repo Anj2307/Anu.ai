@@ -2,9 +2,11 @@ import asyncio
 import types
 
 import fakeredis
+import httpx
 import pytest
 from fastapi import HTTPException
 from langchain_core.messages import AIMessageChunk
+from openai import APIConnectionError
 
 from anu.cache import Cache
 from anu.limits import Gate, Overloaded, rate_limit
@@ -84,6 +86,27 @@ async def test_failing_or_empty_model_falls_back():
     llm = make_llm(a=[RuntimeError("down")], b=[""], c=["hi"])
     assert await llm.complete([]) == "hi"
     assert llm._order(None, False)[0] == "c"  # the others are resting
+
+
+async def test_dropped_connection_is_tried_again(monkeypatch):
+    monkeypatch.setattr("anu.llm.RECONNECT", (0, 0))
+    drop = APIConnectionError(request=httpx.Request("POST", "http://x"))
+
+    class Flaky(Model):
+        async def astream(self, messages):
+            self.chunks.append(1)
+            if len(self.chunks) < self.good:
+                raise drop
+            yield AIMessageChunk(content="hi")
+
+    llm = make_llm(a=[])
+    model = llm._clients["a"] = Flaky([])
+    model.good = 3
+    assert await llm.complete([]) == "hi" and not llm._resting
+    model.good = 99
+    with pytest.raises(LLMError, match="internet"):
+        await llm.complete([])
+    assert len(model.chunks) == 3 + 3
 
 
 async def test_no_silent_restart_after_text_was_shown():

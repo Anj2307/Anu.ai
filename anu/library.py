@@ -207,6 +207,10 @@ class BranchBody(BaseModel):
     message_id: str
 
 
+def images(m: Message) -> list[dict]:
+    return [c for c in m.meta.get("cards", []) if c["type"] == "image"]
+
+
 @router.post("/chats/{chat_id}/branch")
 async def branch_chat(chat_id: str, body: BranchBody, user: Me, svc: Svc):
     """Copy a chat up to one message, to try another direction from there."""
@@ -236,7 +240,9 @@ async def branch_chat(chat_id: str, body: BranchBody, user: Me, svc: Svc):
         s.add(branch)
     copies = {}
     try:
-        for old in {f["id"] for m in messages for f in m.files}:
+        used = {f["id"] for m in messages for f in m.files}
+        used |= {c["file"] for m in messages for c in images(m)}
+        for old in used:
             try:
                 copies[old] = (await svc.files.copy(user.id, old, branch.id)).id
             except FileError as exc:
@@ -255,7 +261,17 @@ async def branch_chat(chat_id: str, body: BranchBody, user: Me, svc: Svc):
                         for f in m.files
                         if f["id"] in copies
                     ],
-                    meta=m.meta,
+                    meta={
+                        **m.meta,
+                        "cards": [
+                            (
+                                {**c, "file": copies.get(c["file"], "")}
+                                if c["type"] == "image"
+                                else c
+                            )
+                            for c in m.meta.get("cards", [])
+                        ],
+                    },
                     created_at=m.created_at,
                 )
                 for m in messages

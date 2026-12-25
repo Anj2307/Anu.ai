@@ -1,5 +1,6 @@
 """Builds the web application."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from anu.llm import LLM
 from anu.mcp_hub import McpHub
 from anu.runs import Runs
 from anu.security import SecurityMiddleware
+from anu.tracing import Tracing
 from anu.worker import Worker
 
 WEB = Path(__file__).parent / "web"
@@ -38,6 +40,7 @@ class Services:
     gate: Gate
     commerce: Commerce
     mcp: McpHub
+    tracing: Tracing
     runs: Runs = None
 
 
@@ -61,6 +64,7 @@ def build_services(settings: Settings, llm=None) -> Services:
             if settings.anu_agent_features
             else McpHub()
         ),
+        tracing=Tracing(settings),
     )
     services.runs = Runs(services)
     return services
@@ -88,6 +92,7 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
         await worker.stop()
         await services.runs.close()
         await services.mcp.stop()
+        await asyncio.to_thread(services.tracing.close)
         await services.cache.close()
         await services.db.close()
 

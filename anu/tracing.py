@@ -1,0 +1,64 @@
+"""Optional LangSmith tracing: a record of every model call, tool call and error.
+
+It is on only when LANGSMITH_API_KEY is set. Chats are then sent to LangSmith, unless
+LANGSMITH_HIDE_CONTENT is true: then only timings, names and errors are.
+"""
+
+import logging
+import re
+
+from langsmith import Client
+from langsmith.run_helpers import tracing_context
+
+log = logging.getLogger(__name__)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+PHONE = re.compile(r"(?<![\w.])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?![\w.])")
+
+
+def clean(value):
+    """Removes images, email addresses and Indian phone numbers."""
+    if isinstance(value, str):
+        if value.startswith("data:"):
+            return "[file]"
+        return PHONE.sub("[phone]", EMAIL.sub("[email]", value))
+    if isinstance(value, dict):
+        return {k: clean(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [clean(v) for v in value]
+    if hasattr(value, "model_dump"):  # chat messages
+        return clean(value.model_dump())
+    return value
+
+
+class Tracing:
+    def __init__(self, settings):
+        self.project = settings.langsmith_project
+        self.client = None
+        self._warned = False
+        if settings.langsmith_api_key:
+            hide = settings.langsmith_hide_content
+            self.client = Client(
+                api_url=settings.langsmith_endpoint,
+                api_key=settings.langsmith_api_key,
+                hide_inputs=hide or clean,
+                hide_outputs=hide or clean,
+                tracing_error_callback=self._failed,
+            )
+            log.info("LangSmith tracing is on, project %s", self.project)
+
+    def on(self):
+        """Traces what runs inside. Without a key, nothing is ever sent."""
+        if self.client is None:
+            return tracing_context(enabled=False)
+        return tracing_context(
+            enabled=True, client=self.client, project_name=self.project
+        )
+
+    def _failed(self, exc: Exception):
+        if not self._warned:
+            self._warned = True
+            log.warning("LangSmith did not accept a trace: %s", type(exc).__name__)
+
+    def close(self):
+        if self.client is not None:
+            self.client.flush(timeout=5)

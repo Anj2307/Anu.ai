@@ -58,6 +58,7 @@ def settings(tmp_path):
         database_url=f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}",
         data_dir=tmp_path,
         serpapi_api_key="",
+        langsmith_api_key="",
         redis_url="",
         anu_worker=False,
         runs_per_minute=1000,

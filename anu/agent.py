@@ -1,6 +1,7 @@
 """The agent loop as a LangGraph graph: model -> tools -> model -> ... -> done."""
 
 import asyncio
+import logging
 from datetime import datetime
 from typing import Annotated, TypedDict
 
@@ -8,11 +9,16 @@ from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.runtime import Runtime
+from langsmith.run_helpers import trace
+from pydantic import ValidationError
 
 from anu.commerce import IST
-from anu.llm import text_of
-from anu.tools import RunContext, tools_for
+from anu.db import new_id
+from anu.images import ImageArgs
+from anu.llm import LLMError, text_of
+from anu.tools import IMAGE_TOOL, RunContext, tools_for
 
+log = logging.getLogger(__name__)
 MAX_RESULT = 14_000
 KEPT_RESULT = 3_000
 
@@ -32,11 +38,33 @@ SHOPPING = (
 class State(TypedDict):
     messages: Annotated[list, add_messages]
     steps: int
+    done: bool
+
+
+async def plan_image(state: State, ctx: RunContext) -> AIMessage:
+    """The user pressed Create image, so an image is made whatever the model does."""
+    name = IMAGE_TOOL.name
+    args = {"prompt": next(text_of(m) for m in state["messages"][::-1] if m.content)}
+    args["prompt"] = args["prompt"].strip()[:1500]
+    try:
+        whole = None
+        async for chunk in ctx.services.llm.stream(
+            state["messages"], [IMAGE_TOOL.spec()], ctx.model, ctx.vision
+        ):
+            whole = chunk if whole is None else whole + chunk
+        call = next(c for c in whole.tool_calls if c["name"] == name)
+        ImageArgs.model_validate(call["args"])
+        args = call["args"]
+    except (LLMError, StopIteration, ValidationError) as exc:
+        log.info("Using the user's own words for the image: %s", type(exc).__name__)
+    return AIMessage("", tool_calls=[{"id": new_id(), "name": name, "args": args}])
 
 
 async def call_model(state: State, runtime: Runtime[RunContext]):
     ctx = runtime.context
     ctx.emit({"type": "status", "text": "Thinking"})
+    if ctx.make_image:
+        return {"messages": [await plan_image(state, ctx)], "steps": 1}
     # On the last step no tools are offered, so the run always ends in an answer.
     final = state["steps"] + 1 >= ctx.services.settings.agent_max_steps
     specs = None if final else [t.spec() for t in tools_for(ctx).values()]
@@ -71,7 +99,10 @@ async def call_tools(state: State, runtime: Runtime[RunContext]):
         if tool is None:
             result = f"Error: there is no tool named {call['name']}."
         else:
-            result = (await tool(ctx, call["args"]))[:MAX_RESULT]
+            with trace(call["name"], "tool", inputs=call["args"]) as span:
+                result = (await tool(ctx, call["args"]))[:MAX_RESULT]
+                failed = result if result.startswith("Error:") else None
+                span.end(outputs={"result": result}, error=failed)
         ctx.calls.append(
             {
                 "id": call["id"],
@@ -98,7 +129,9 @@ async def call_tools(state: State, runtime: Runtime[RunContext]):
         )
         for call in message.invalid_tool_calls
     ]
-    return {"messages": results}
+    if ctx.make_image and results[0].content.startswith("Error: "):
+        raise LLMError(results[0].content.removeprefix("Error: "))
+    return {"messages": results, "done": ctx.make_image}
 
 
 def next_step(state: State):
@@ -112,7 +145,9 @@ def build_graph():
     graph.add_node("tools", call_tools)
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", next_step, ["tools", END])
-    graph.add_edge("tools", "model")
+    graph.add_conditional_edges(
+        "tools", lambda state: END if state["done"] else "model", ["model", END]
+    )
     return graph.compile()
 
 
@@ -123,7 +158,12 @@ async def run_agent(ctx: RunContext, messages: list):
     limit = ctx.services.settings.agent_max_steps * 2 + 5
     await GRAPH.ainvoke(
         {"messages": messages, "steps": 0},
-        config={"recursion_limit": limit},
+        config={
+            "recursion_limit": limit,
+            "run_name": "Tracking task" if ctx.background else "Reply",
+            # LangSmith groups the replies of one chat by this id.
+            "metadata": {"session_id": ctx.conversation_id},
+        },
         context=ctx,
     )
 
@@ -161,6 +201,14 @@ def system_prompt(
         parts.append(
             "You have no web access in this setup. For news, shop, hotel, train or "
             "flight prices, say so instead of guessing."
+        )
+    if ctx.make_image:
+        parts.append(
+            "The user pressed Create image. Call create_image now, with a vivid "
+            "English prompt that keeps every detail they gave. Set change_last only if "
+            "they ask to change the image they already have."
+            + " Changing is not available: describe the whole new picture instead."
+            * (not settings.anu_image_model)
         )
     if settings.anu_agent_features:
         parts.append(SHOPPING)

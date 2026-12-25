@@ -170,6 +170,9 @@ async def me(user: Me, svc: Svc):
         "instructions": user.instructions,
         "models": svc.settings.models,
         "web_search": bool(svc.settings.tavily_api_key),
+        "images": svc.settings.anu_image_model != "off",
+        "image_editing": svc.settings.anu_image_model not in ("", "off"),
+        "live_prices": bool(svc.settings.serpapi_api_key),
         "model_ready": bool(svc.settings.openrouter_api_key),
         "max_upload_mb": svc.settings.max_upload_mb,
     }
@@ -374,12 +377,15 @@ class RunBody(BaseModel):
     files: list[str] = Field([], max_length=10)
     message_id: str = ""
     model: str | None = None
+    make_image: bool = False
 
 
 @router.post("/chats/{chat_id}/run")
 async def run_chat(chat_id: str, body: RunBody, user: Me, svc: Svc):
     """Start a reply and stream it as server-sent events."""
     await rate_limit(svc.cache, "runs", user.id, svc.settings.runs_per_minute)
+    if body.make_image and svc.settings.anu_image_model == "off":
+        raise HTTPException(400, "Creating images is switched off.")
     try:
         run = await svc.runs.start(
             user.id,
@@ -389,6 +395,7 @@ async def run_chat(chat_id: str, body: RunBody, user: Me, svc: Svc):
             body.files,
             body.message_id,
             body.model,
+            make_image=body.make_image,
         )
     except RunError as exc:
         raise HTTPException(exc.status, str(exc))
@@ -430,7 +437,9 @@ async def export_chat(chat_id: str, user: Me, svc: Svc):
     chat = await get_chat(chat_id, user, svc)
     names = {"user": "You", "assistant": "Anu", "note": "Result"}
     parts = [f"# {chat['title']}"]
-    parts += [f"**{names[m['role']]}**\n\n{m['content']}" for m in chat["messages"]]
+    for m in chat["messages"]:
+        pictures = [f"[Image: {c['name']}]" for c in m["cards"] if c["type"] == "image"]
+        parts.append("\n\n".join([f"**{names[m['role']]}**", m["content"], *pictures]))
     name = quote(re.sub(r"[^\w -]", "", chat["title"]).strip() or "chat")
     return PlainTextResponse(
         "\n\n".join(parts) + "\n",
@@ -440,6 +449,12 @@ async def export_chat(chat_id: str, user: Me, svc: Svc):
 
 
 # ---- sharing ----
+
+
+def visible_text(m: Message) -> str:
+    """Shared links hold text only, so say where an image was left out."""
+    pictures = any(c["type"] == "image" for c in m.meta.get("cards", []))
+    return "\n\n".join(filter(None, [m.content, "*[Image not shared]*" * pictures]))
 
 
 @router.post("/chats/{chat_id}/share")
@@ -485,7 +500,7 @@ async def shared_chat(share_id: str, request: Request, svc: Svc):
         )
         return {
             "title": chat.title,
-            "messages": [{"role": m.role, "content": m.content} for m in rows],
+            "messages": [{"role": m.role, "content": visible_text(m)} for m in rows],
         }
 
 
@@ -638,7 +653,8 @@ async def list_tasks(user: Me, svc: Svc):
     )
     async with svc.db.read() as s:
         rows = await s.execute(
-            select(Task, newest)
+            select(Task, newest, Conversation.busy_until)
+            .join(Conversation, Conversation.id == Task.conversation_id)
             .where(Task.user_id == user.id)
             .order_by(Task.created_at.desc())
             .limit(100)
@@ -654,8 +670,9 @@ async def list_tasks(user: Me, svc: Svc):
                 "status": t.status,
                 "failing": t.failures > 0,
                 "last": (last or "")[:300],
+                "running": busy_until > now(),
             }
-            for t, last in rows
+            for t, last, busy_until in rows
         ]
 
 

@@ -101,7 +101,7 @@ async def test_endless_tool_calls_are_cut_off(client, llm, settings):
 async def test_only_usable_tools_are_offered(client, llm, settings):
     await say(client, await new_chat(client))
     always = {"calculator", "remember", "create_task"}
-    always |= {"stock_price", "weather", "convert_currency"}
+    always |= {"stock_price", "weather", "convert_currency", "create_image"}
     assert set(llm.tools[-1]) == always
     assert "no web access" in llm.seen[-1][0].content
     settings.tavily_api_key = settings.serpapi_api_key = "x"

@@ -77,6 +77,7 @@ class Runs:
         model: str | None = None,
         run_key: str = "",
         background: bool = False,
+        make_image: bool = False,
     ) -> Run:
         """Take the chat's lease, save the user's message and begin replying."""
         run = Run(conversation_id, new_id(), user_id)
@@ -101,8 +102,11 @@ class Runs:
             if leased.rowcount != 1:
                 raise RunError(409, "Anu is still replying in this chat.")
             await s.refresh(chat)
+            meta = {"task": True} if background else {}
+            if make_image:
+                meta["make_image"] = True
             await self._apply(
-                s, chat, action, text.strip(), file_ids or [], message_id, background
+                s, chat, action, text.strip(), file_ids or [], message_id, meta
             )
         run.task = asyncio.create_task(
             self._run(run, model, run_key or run.token, background)
@@ -110,7 +114,7 @@ class Runs:
         self.active[conversation_id] = run
         return run
 
-    async def _apply(self, s, chat, action, text, file_ids, message_id, background):
+    async def _apply(self, s, chat, action, text, file_ids, message_id, meta):
         cut = None
         attached = []
         if action == "regenerate":
@@ -127,7 +131,7 @@ class Runs:
             old = await s.get(Message, message_id)
             if old is None or old.conversation_id != chat.id or old.role != "user":
                 raise RunError(404, "Message not found.")
-            cut, attached = old.seq, old.files
+            cut, attached, meta = old.seq, old.files, {**old.meta, **meta}
         if cut is not None:
             await s.execute(
                 delete(Message).where(
@@ -159,7 +163,7 @@ class Runs:
                 role="user",
                 content=text,
                 files=attached,
-                meta={"task": True} if background else {},
+                meta=meta,
             )
         )
         if seq == 1 and chat.title == "New chat":
@@ -200,6 +204,10 @@ class Runs:
                 return
 
     async def _run(self, run: Run, model, run_key: str, background: bool):
+        with self.services.tracing.on():
+            await self._reply(run, model, run_key, background)
+
+    async def _reply(self, run: Run, model, run_key: str, background: bool):
         settings = self.services.settings
         heartbeat = asyncio.create_task(self._heartbeat(run))
         ctx = None
@@ -254,7 +262,8 @@ class Runs:
             history = self._fit(list(rows))
             if background:  # recent results are enough to compare with
                 history = history[-7:]
-        query = next((m.content for m in reversed(history) if m.role == "user"), "")
+        asked = next((m for m in reversed(history) if m.role == "user"), None)
+        query = asked.content if asked else ""
         documents, memories = await asyncio.gather(
             self.services.files.documents(user.id, chat.id, chat.project_id),
             memory.recall(self.db, user.id, query),
@@ -268,6 +277,7 @@ class Runs:
             emit=run.events.put_nowait,
             tainted=chat.tainted,
             background=background,
+            make_image=bool(asked and asked.meta.get("make_image")),
             model=model,
             documents=documents,
         )

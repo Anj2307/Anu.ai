@@ -16,8 +16,16 @@ log = logging.getLogger(__name__)
 TICK = 15
 LEASE = 600
 RETRY = 300
-MAX_FAILURES = 3
+MAX_FAILURES = 3  # tries for each occurrence
+MAX_MISSED = 5  # occurrences in a row before a repeating task is paused
 BATCH = 5
+
+
+def _next(task: Task) -> float:
+    """The next time in the future, skipping any that were missed."""
+    step = task.every_minutes * 60
+    missed = max(0, now() - task.next_run) // step
+    return task.next_run + (missed + 1) * step
 
 
 class Worker:
@@ -84,19 +92,22 @@ class Worker:
         await asyncio.wait([run.task])
         if run.error:
             failures = task.failures + 1
-            status = "paused" if failures >= MAX_FAILURES else "active"
-            # next_run stays, so a retry counts as the same occurrence.
-            await self._save(
-                task, failures=failures, status=status, lease_until=now() + RETRY
-            )
+            limit = MAX_FAILURES * (MAX_MISSED if task.every_minutes else 1)
+            if failures >= limit:
+                await self._save(task, failures=failures, status="paused")
+            elif failures % MAX_FAILURES == 0:  # give up until the next occurrence
+                await self._save(
+                    task, failures=failures, next_run=_next(task), lease_until=0
+                )
+            else:
+                # next_run stays, so a retry counts as the same occurrence.
+                await self._save(task, failures=failures, lease_until=now() + RETRY)
         elif not task.every_minutes:
             await self._save(task, status="done", last_run=now(), lease_until=0)
         else:
-            step = task.every_minutes * 60
-            missed = max(0, now() - task.next_run) // step
             await self._save(
                 task,
-                next_run=task.next_run + (missed + 1) * step,
+                next_run=_next(task),
                 last_run=now(),
                 failures=0,
                 lease_until=0,

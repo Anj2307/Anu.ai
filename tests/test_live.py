@@ -33,7 +33,7 @@ def web(monkeypatch, settings):
     real = httpx.AsyncClient
 
     def client(**kw):
-        return real(transport=httpx.MockTransport(handle), **kw)
+        return real(**{**kw, "transport": httpx.MockTransport(handle)})
 
     monkeypatch.setattr(live.httpx, "AsyncClient", client)
     return answers, sent
@@ -128,15 +128,38 @@ async def test_one_worker_wins_and_single_tasks_finish(app, client):
     assert (await client.get("/api/tasks")).json()[0]["status"] == "done"
 
 
-async def test_failing_task_retries_then_pauses(app, client, llm):
+async def test_failing_repeating_task_skips_ahead_then_pauses(app, client, llm):
     task = await add(client)
-    llm.script = [LLMError("busy")] * 3
-    for _ in range(3):
+    llm.script = [LLMError("busy")] * 15
+    for _ in range(15):
         await Worker(app.state.services).tick()
         async with app.state.services.db.write() as s:
             row = await s.get(Task, task["id"])
             row.lease_until = 0  # skip the waiting time
-    assert row.status == "paused" and row.failures == 3
+        if row.failures == 3:  # waits for the next hour, but keeps going
+            assert row.status == "active" and row.next_run > now()
+        if row.failures == 5:
+            shown = (await client.get("/api/tasks")).json()[0]
+            assert shown["failing"] and shown["status"] == "active"
+        async with app.state.services.db.write() as s:
+            (await s.get(Task, task["id"])).next_run = now() - 1
+    assert row.status == "paused" and row.failures == 15
+
+
+async def test_failing_single_task_pauses_and_success_clears_failures(app, client, llm):
+    task = await add(client, every=0)
+    repeating = await add(client)
+    worker = Worker(app.state.services)
+    llm.script = [LLMError("busy")] * 6
+    for _ in range(4):
+        await worker.tick()
+        async with app.state.services.db.write() as s:
+            once = await s.get(Task, task["id"])
+            other = await s.get(Task, repeating["id"])
+            once.lease_until = other.lease_until = 0
+            other.next_run = now() - 1
+    assert once.status == "paused" and once.failures == 3
+    assert other.status == "active" and other.failures == 0
 
 
 async def test_missed_runs_are_not_repeated(app, client):

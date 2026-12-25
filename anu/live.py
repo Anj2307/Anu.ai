@@ -34,7 +34,10 @@ async def fetch(services, url: str, params: dict, seconds: int, name: str) -> di
 
     async def load():
         headers = {"User-Agent": "Mozilla/5.0 (compatible; Anu)"}
-        async with httpx.AsyncClient(timeout=25, headers=headers) as http:
+        transport = httpx.AsyncHTTPTransport(retries=2)  # only failed connections
+        async with httpx.AsyncClient(
+            timeout=25, headers=headers, transport=transport
+        ) as http:
             reply = await http.get(url, params=params)
             reply.raise_for_status()
             return reply.json()

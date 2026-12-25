@@ -30,6 +30,7 @@ const PATHS = {
   folder: "M3 6h7l2 2h9v11H3z",
   branch: "M7 4v16M7 14c8 0 10-3 10-8M14 8l3-3 3 3",
   file: "M7 3h7l4 4v14H7zM14 3v4h4",
+  image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15 9h.01",
 };
 
 function icon(name) {
@@ -205,6 +206,22 @@ function editMessage(node, m) {
   box.focus();
 }
 
+function picture(card) {
+  if (!card.file) return el("p", { class: "muted" }, "This image was deleted.");
+  const src = `/api/files/${card.file}`;
+  const node = el("figure", { class: "picture" });
+  const img = el("img", { src, alt: card.prompt, onerror: () => node.replaceChildren(el("p", { class: "muted" }, "This image was deleted.")) });
+  // A picture changes the height of the page only once it has loaded.
+  const follow = nearBottom();
+  img.addEventListener("load", () => { if (follow && node.isConnected) toBottom(); });
+  node.append(el("a", { href: src, target: "_blank", title: "Open full size" }, img),
+    el("figcaption", {},
+      el("a", { class: "icon", href: src, download: card.name, "aria-label": "Download image", title: "Download" }, icon("save")),
+      iconButton("copy", "Copy the description", () => copy(card.prompt)),
+      state.me?.image_editing ? iconButton("pen", "Change this image", () => { setImageMode(true, "Say what to change"); $("input").focus(); }) : null));
+  return node;
+}
+
 function assistantMessage(m, last) {
   const node = el("article", { class: "msg" });
   if (m.steps?.length) {
@@ -216,6 +233,7 @@ function assistantMessage(m, last) {
     decorateCode(body);
     node.append(body);
   }
+  for (const card of m.cards || []) if (card.type === "image") node.append(picture(card));
   if (m.cards?.some((c) => c.type === "task")) {
     node.append(el("button", { type: "button", class: "secondary", onclick: () => openTasks() }, "View tracking and tasks"));
   }
@@ -417,7 +435,8 @@ function liveReply() {
   const body = el("div", { class: "md" });
   const status = el("div", {}, el("span", { class: "spin" }), "Thinking");
   steps.append(status);
-  const live = { node: el("article", { class: "msg", "aria-busy": "true" }, steps, body), text: "", error: "" };
+  const pictures = el("div");
+  const live = { node: el("article", { class: "msg", "aria-busy": "true" }, steps, body, pictures), text: "", error: "" };
   const rows = new Map();
   let frame = 0;
   live.handle = (event) => {
@@ -440,6 +459,8 @@ function liveReply() {
       row.replaceChildren(event.done ? icon("check") : el("span", { class: "spin" }), event.label);
       if (!rows.has(event.id)) steps.append(row);
       rows.set(event.id, row);
+    } else if (event.type === "card" && event.card.type === "image") {
+      pictures.append(picture(event.card));
     } else if (event.type === "error") {
       live.error = event.text;
     }
@@ -584,9 +605,16 @@ const submit = guard(async () => {
   state.uploads = [];
   drawUploads();
   resizeInput();
+  const make_image = $("make-image").getAttribute("aria-pressed") === "true";
+  setImageMode(false);
   state.messages.push({ role: "user", content: text, files });
-  await reply({ text, files: files.map((f) => f.id) });
+  await reply({ text, files: files.map((f) => f.id), make_image });
 });
+
+function setImageMode(on, hint = "Describe the image you want") {
+  $("make-image").setAttribute("aria-pressed", String(on));
+  $("input").placeholder = on ? hint : "Message Anu";
+}
 
 function updateSend() {
   const button = $("send");
@@ -850,6 +878,7 @@ const openLibrary = guard(async (tab = "") => {
   const show = guard(async () => {
     const current = tab;
     if (tab === "prompts") {
+      body.classList.remove("gallery");
       const prompts = await api("GET", "prompts");
       const text = el("textarea", { required: true, maxlength: "8000", placeholder: "For example: Summarise this in three points and list the open questions.", "aria-label": "New prompt" });
       body.replaceChildren(...prompts.map((p) => el("div", {}, el("span", {}, p.title),
@@ -866,6 +895,7 @@ const openLibrary = guard(async (tab = "") => {
     const query = search.value;
     const data = await api("GET", `library?${new URLSearchParams({ q: query, kind: tab })}`);
     if (current !== tab || query !== search.value) return;
+    body.classList.toggle("gallery", tab === "image");
     body.replaceChildren(...data.files.map((f) => el("div", {},
       f.kind === "image" ? el("img", { src: `/api/files/${f.id}`, alt: "", loading: "lazy" }) : icon("file"),
       el("span", {}, el("a", { class: "link", href: `/api/files/${f.id}`, target: "_blank" }, f.name),
@@ -1041,22 +1071,34 @@ const REPEATS = [[0, "Once"], [15, "Every 15 minutes"], [60, "Every hour"], [360
 const when = (seconds) => new Date(seconds * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 const openTasks = guard(async () => {
-  const tasks = await api("GET", "tasks");
-  const again = (fn) => guard(async (event) => { await fn(event); await openTasks(); });
+  const again = (fn) => guard(async (event) => { await fn(event); await refresh(); });
   const act = (task, action) => again(() => api("POST", `tasks/${task.id}/${action}`));
   const describe = (t) => {
+    if (t.running) return "Checking now...";
+    if (t.status === "active" && t.next_run * 1000 <= Date.now()) return t.failing ? "The last try failed. Trying again within 5 minutes" : "Starting within a few seconds";
     if (t.status === "done") return `Finished ${when(t.last_run)}`;
     if (t.status === "paused") return t.failing ? "Paused after several failures" : "Paused";
     const repeat = (REPEATS.find(([m]) => m === t.every_minutes) || [0, `Every ${t.every_minutes} minutes`])[1];
-    return `${repeat}, next ${when(t.next_run)}`;
+    return `${repeat}, next ${when(t.next_run)}${t.failing ? ". The last check failed" : ""}`;
   };
-  const list = tasks.map((t) => el("div", { class: "task" },
+  const row = (t) => el("div", { class: "task" },
     el("div", {}, el("b", {}, t.prompt), el("p", { class: "muted" }, describe(t)), t.last ? el("p", { class: "last" }, t.last) : null),
     el("div", { class: "row" },
       t.last_run ? el("button", { class: "secondary", onclick: () => { closeDialog(); openChat(t.chat_id); } }, "Results") : null,
       iconButton("redo", "Run now", again(async () => { await api("POST", `tasks/${t.id}/run`); toast("Starting within a few seconds"); })),
       t.status === "active" ? iconButton("pause", "Pause", act(t, "pause")) : t.status === "paused" ? iconButton("play", "Resume", act(t, "resume")) : null,
-      iconButton("trash", "Delete task", again(() => api("DELETE", `tasks/${t.id}`))))));
+      iconButton("trash", "Delete task", again(() => api("DELETE", `tasks/${t.id}`)))));
+  const list = el("section");
+  let shown = "";
+  const refresh = async () => {
+    const tasks = await api("GET", "tasks");
+    const latest = JSON.stringify(tasks);
+    if (latest === shown) return; // keeps focus and scrolling while nothing changes
+    shown = latest;
+    list.replaceChildren(...(tasks.length ? tasks.map(row) : [el("p", { class: "muted" }, "Nothing is being tracked yet.")]));
+  };
+  await refresh();
+  const timer = setInterval(() => (list.isConnected && $("dialog").open ? refresh().catch(() => {}) : clearInterval(timer)), 4000);
 
   const prompt = el("textarea", { required: true, minlength: "5", maxlength: "1000", placeholder: "For example: check the price of Sony WH-1000XM5 headphones and alert me if it is below 25,000 rupees." });
   const start = el("input", { type: "datetime-local", required: true });
@@ -1072,7 +1114,9 @@ const openTasks = guard(async () => {
   }) }, el("label", {}, "What should Anu watch or do?", prompt), el("label", {}, "Start", start), el("label", {}, "Repeat", repeat),
   el("div", { class: "row" }, el("button", { class: "primary" }, "Start tracking")));
   openDialog("Tracking and tasks", el("p", { class: "muted" }, "Runs while Anu is running on the server, even with this page closed."),
-    form, el("section", {}, list.length ? list : el("p", { class: "muted" }, "Nothing is being tracked yet.")));
+    state.me.web_search || state.me.live_prices ? "" : el("p", { class: "problem" },
+      "Web access is off, so Anu can only track stocks, weather and currency. For flights, hotels, shops, trains or news, add TAVILY_API_KEY or SERPAPI_API_KEY to the .env file and restart Anu."),
+    form, list);
 });
 
 /** Tell the user when a background task has something to report. */
@@ -1178,7 +1222,9 @@ function setupAuth() {
 
 // ---- start ----
 
-const IDEAS = [
+const IDEAS = [ // the third value is what /me must report for the idea to work
+  ["Create an image", "A cosy tea stall in the hills at sunrise, watercolour style.", "images"],
+  ["Find a flight", "Find the cheapest flight from Delhi to Mumbai next Friday.", "live_prices"],
   ["Explain something", "Explain how a neural network learns, using a simple example."],
   ["Write for me", "Write a polite email asking my professor for a two-day extension."],
   ["Help me code", "Write a Python function that finds duplicate files in a folder."],
@@ -1190,6 +1236,14 @@ async function loadMe() {
   const name = state.me.name.split(" ")[0];
   $("account-name").textContent = state.me.name || state.me.email;
   $("greeting").textContent = name ? `What can I do for you, ${name}?` : "What can I do for you?";
+  $("make-image").hidden = !state.me.images;
+  $("ideas").replaceChildren(...IDEAS.filter(([, , needs]) => !needs || state.me[needs]).map(([title, text, needs]) =>
+    el("button", { type: "button", onclick: () => {
+      $("input").value = text;
+      resizeInput();
+      setImageMode(needs === "images");
+      submit();
+    } }, el("b", {}, title), text)));
 }
 
 async function start() {
@@ -1238,11 +1292,10 @@ function setup() {
   setupAuth();
   setupMic();
   setupVoice();
-  $("ideas").append(...IDEAS.map(([title, text]) => el("button", { type: "button", onclick: () => {
-    $("input").value = text;
-    resizeInput();
-    submit();
-  } }, el("b", {}, title), text)));
+  $("make-image").addEventListener("click", () => {
+    setImageMode($("make-image").getAttribute("aria-pressed") !== "true");
+    $("input").focus();
+  });
 
   $("composer").addEventListener("submit", (event) => {
     event.preventDefault();

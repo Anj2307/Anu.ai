@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#123c35"/><circle cx="22" cy="22" r="6" fill="#f3b33d"/><g fill="none" stroke="#f3b33d" stroke-width="3" stroke-linecap="round"><path d="M22 7v4M22 33v4M7 22h4M33 22h4M11.4 11.4l2.8 2.8M29.8 29.8l2.8 2.8M11.4 32.6l2.8-2.8M29.8 14.2l2.8-2.8"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Anu">
+  <!-- An A for Anu. Its crossbar is an orbit, because "anu" means atom in Hindi. -->
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+    <rect width="64" height="64" fill="#fff"/>
+    <path d="M10.5 42.5A22.5 8 -16 0 0 53.5 30.1" fill="none" stroke="#000" stroke-width="8"/>
+  </mask>
+  <rect width="64" height="64" rx="15" fill="#123f37"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10.5 42.5A22.5 8 -16 0 1 53.5 30.1" stroke="#f3b33d" stroke-width="3.6"/>
+    <path d="M18 50 32 14.5 46 50" stroke="#fff" stroke-width="7" mask="url(#gap)"/>
+    <path d="M10.5 42.5A22.5 8 -16 0 0 53.5 30.1" stroke="#f3b33d" stroke-width="3.6"/>
+  </g>
+  <circle cx="53" cy="30" r="5" fill="#f3b33d"/>
+</svg>

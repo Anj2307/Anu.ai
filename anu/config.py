@@ -19,8 +19,17 @@ class Settings(BaseSettings):
         "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,"
         "particle-ai/particle-1:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
     )
+    # Creates images. Empty: the free Pollinations service. "off": no images.
+    # An OpenRouter model such as black-forest-labs/flux-3-image-klein costs credit.
+    anu_image_model: str = ""
     tavily_api_key: str = ""  # web search, news and page reading
     serpapi_api_key: str = ""  # live shop, hotel and flight prices
+
+    # LangSmith records every step of a reply. On when the key is set.
+    langsmith_api_key: str = ""
+    langsmith_project: str = "anu"
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    langsmith_hide_content: bool = False  # true sends only timings and errors
 
     # Storage
     database_url: str = "sqlite+aiosqlite:///./data/anu.db"

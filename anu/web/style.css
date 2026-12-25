@@ -128,6 +128,9 @@ input:not([type=file]), textarea, select { background: var(--raised); border: 1p
 .steps svg { width: 15px; height: 15px; }
 .spin { width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { rotate: 1turn; } }
+.picture { margin: 0 0 8px; width: fit-content; max-width: 100%; }
+.picture img { display: block; max-width: min(480px, 100%); max-height: 60dvh; border-radius: 16px; background: var(--side); }
+.picture figcaption { display: flex; gap: 2px; margin-top: 4px; }
 .problem { border-left: 3px solid var(--danger); padding: 4px 12px; margin-top: 8px; }
 .muted { color: var(--soft); font-size: 14px; }
 
@@ -162,6 +165,9 @@ input:not([type=file]), textarea, select { background: var(--raised); border: 1p
 .composer.drop { border: 2px dashed var(--brand); }
 .composer textarea { display: block; width: 100%; border: 0; background: none; outline: 0; resize: none; max-height: 220px; padding: 6px 10px; }
 .tools { display: flex; align-items: center; gap: 4px; }
+.pill { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px 0 10px; border-radius: 19px; color: var(--soft); font-size: 14px; }
+.pill:hover { background: var(--hover); color: var(--ink); }
+.pill[aria-pressed=true] { background: var(--bubble); color: var(--brand); font-weight: 600; }
 .send { width: 38px; height: 38px; border-radius: 50%; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; }
 .listening { color: var(--danger) !important; background: var(--hover); }
 .icon[aria-pressed=true] { color: var(--brand); background: var(--hover); }
@@ -193,6 +199,11 @@ dialog::backdrop { background: rgb(8 16 14 / .5); }
 .list { display: grid; gap: 4px; }
 .list > div { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .list > div > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gallery { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; }
+.gallery > div { flex-wrap: wrap; align-content: flex-start; font-size: 14px; }
+.gallery > div > img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.gallery > div > span { flex: 1 0 100%; }
+.gallery > p { grid-column: 1 / -1; }
 .task { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .task:last-child { border: 0; }
 .last { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }

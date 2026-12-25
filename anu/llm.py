@@ -5,10 +5,12 @@ import logging
 import time
 
 from langchain_openai import ChatOpenAI
+from openai import APIConnectionError, APITimeoutError
 
 log = logging.getLogger(__name__)
 FIRST_TOKEN_TIMEOUT = 45
 COOL_DOWN = 30
+RECONNECT = (1, 3, 6)  # seconds to wait when the connection drops
 
 
 class LLMError(Exception):
@@ -20,6 +22,16 @@ def text_of(message) -> str:
     if isinstance(content, str):
         return content
     return "".join(p.get("text", "") for p in content if isinstance(p, dict))
+
+
+class Offline(LLMError):
+    """The provider could not be reached at all, so trying again may help."""
+
+
+def is_offline(error) -> bool:
+    return isinstance(error, APIConnectionError) and not isinstance(
+        error, APITimeoutError
+    )
 
 
 class LLM:
@@ -48,6 +60,17 @@ class LLM:
 
     async def stream(self, messages, tools=None, model=None, vision=False):
         """Yield message chunks. Switches model only before anything was shown."""
+        for wait in (*RECONNECT, None):
+            try:
+                async for chunk in self._try_models(messages, tools, model, vision):
+                    yield chunk
+                return
+            except Offline:
+                if wait is None:
+                    raise
+                await asyncio.sleep(wait)
+
+    async def _try_models(self, messages, tools, model, vision):
         if not self.settings.openrouter_api_key:
             raise LLMError(
                 "No model key is configured. Add OPENROUTER_API_KEY to the .env file "
@@ -82,8 +105,13 @@ class LLM:
                 if started:
                     log.warning("Model %s broke off: %s", name, exc)
                     raise LLMError("The model stopped in the middle of its reply.")
-            self._resting[name] = time.monotonic() + COOL_DOWN
             log.warning("Model %s failed: %s", name, error)
+            if is_offline(error):  # not the model's fault, and the same for all
+                raise Offline(
+                    "Anu cannot reach the model provider. Check your internet "
+                    "connection and try again."
+                )
+            self._resting[name] = time.monotonic() + COOL_DOWN
         raise LLMError(self._explain(error))
 
     @staticmethod
