@@ -1,4 +1,6 @@
-// The whole web client. No framework and no build step.
+// The web client. No framework and no build step.
+
+import { learnCard } from "./learn.js";
 
 const $ = (id) => document.getElementById(id);
 const PATHS = {
@@ -30,6 +32,12 @@ const PATHS = {
   folder: "M3 6h7l2 2h9v11H3z",
   branch: "M7 4v16M7 14c8 0 10-3 10-8M14 8l3-3 3 3",
   file: "M7 3h7l4 4v14H7zM14 3v4h4",
+  learn: "M3 9l9-4 9 4-9 4zM7 11v5c3 2 7 2 10 0v-5M21 9v6",
+  quiz: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.8-1.1 1.8M12 16.5h.01",
+  cards: "M8 8h12v12H8zM5 16H4V4h12v1",
+  flow: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4",
+  game: "M8 7h8a5 5 0 0 1 5 6l-1 4c-1 2-3 1-4-1l-1-1H9l-1 1c-1 2-3 3-4 1l-1-4a5 5 0 0 1 5-6zM8 10v3M6.5 11.5h3M16 11.5h.01",
+  letters: "M5 7V5h14v2M12 5v14M9 19h6",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15 9h.01",
 };
 
@@ -110,7 +118,7 @@ const guard = (fn) => async (...args) => {
 const state = {
   me: null, chats: [], next: null, chat: null, messages: [],
   live: new Map(), // chat id -> reply being streamed
-  uploads: [], view: 0, project: null, projects: [],
+  make: "", uploads: [], view: 0, project: null, projects: [],
 };
 const streaming = () => state.chat && state.live.has(state.chat.id);
 
@@ -206,6 +214,12 @@ function editMessage(node, m) {
   box.focus();
 }
 
+const STUDY = new Set(["quiz", "flashcards", "flowchart", "game"]);
+const drawCard = (card) => {
+  if (card.type === "image") return picture(card);
+  return STUDY.has(card.type) ? learnCard(card, { el, icon, copy, toast }) : null;
+};
+
 function picture(card) {
   if (!card.file) return el("p", { class: "muted" }, "This image was deleted.");
   const src = `/api/files/${card.file}`;
@@ -218,7 +232,7 @@ function picture(card) {
     el("figcaption", {},
       el("a", { class: "icon", href: src, download: card.name, "aria-label": "Download image", title: "Download" }, icon("save")),
       iconButton("copy", "Copy the description", () => copy(card.prompt)),
-      state.me?.image_editing ? iconButton("pen", "Change this image", () => { setImageMode(true, "Say what to change"); $("input").focus(); }) : null));
+      state.me?.image_editing ? iconButton("pen", "Change this image", () => { setMake("image", "Say what to change"); $("input").focus(); }) : null));
   return node;
 }
 
@@ -233,7 +247,7 @@ function assistantMessage(m, last) {
     decorateCode(body);
     node.append(body);
   }
-  for (const card of m.cards || []) if (card.type === "image") node.append(picture(card));
+  node.append(...(m.cards || []).map(drawCard).filter(Boolean));
   if (m.cards?.some((c) => c.type === "task")) {
     node.append(el("button", { type: "button", class: "secondary", onclick: () => openTasks() }, "View tracking and tasks"));
   }
@@ -435,8 +449,8 @@ function liveReply() {
   const body = el("div", { class: "md" });
   const status = el("div", {}, el("span", { class: "spin" }), "Thinking");
   steps.append(status);
-  const pictures = el("div");
-  const live = { node: el("article", { class: "msg", "aria-busy": "true" }, steps, body, pictures), text: "", error: "" };
+  const cards = el("div");
+  const live = { node: el("article", { class: "msg", "aria-busy": "true" }, steps, body, cards), text: "", error: "" };
   const rows = new Map();
   let frame = 0;
   live.handle = (event) => {
@@ -459,8 +473,9 @@ function liveReply() {
       row.replaceChildren(event.done ? icon("check") : el("span", { class: "spin" }), event.label);
       if (!rows.has(event.id)) steps.append(row);
       rows.set(event.id, row);
-    } else if (event.type === "card" && event.card.type === "image") {
-      pictures.append(picture(event.card));
+    } else if (event.type === "card") {
+      const drawn = drawCard(event.card);
+      if (drawn) cards.append(drawn);
     } else if (event.type === "error") {
       live.error = event.text;
     }
@@ -605,15 +620,28 @@ const submit = guard(async () => {
   state.uploads = [];
   drawUploads();
   resizeInput();
-  const make_image = $("make-image").getAttribute("aria-pressed") === "true";
-  setImageMode(false);
+  const { make } = state;
+  setMake("");
   state.messages.push({ role: "user", content: text, files });
-  await reply({ text, files: files.map((f) => f.id), make_image });
+  await reply({ text, files: files.map((f) => f.id), make });
 });
 
-function setImageMode(on, hint = "Describe the image you want") {
-  $("make-image").setAttribute("aria-pressed", String(on));
-  $("input").placeholder = on ? hint : "Message Anu";
+// What the next message makes: its icon, name and what to write in the box.
+const MAKERS = {
+  quiz: ["quiz", "Quiz", "What should the quiz be about? You can attach notes"],
+  flashcards: ["cards", "Flashcards", "What do you want to learn? You can attach notes"],
+  flowchart: ["flow", "Flowchart", "Which process should Anu draw?"],
+  match: ["game", "Matching game", "Topic for a matching game"],
+  guess: ["letters", "Guess the word", "Topic for a word game"],
+};
+
+function setMake(make, hint) {
+  state.make = make;
+  const maker = MAKERS[make];
+  $("make-image").setAttribute("aria-pressed", String(make === "image"));
+  $("learn").setAttribute("aria-pressed", String(Boolean(maker)));
+  $("learn").replaceChildren(icon(maker ? maker[0] : "learn"), el("span", {}, maker ? maker[1] : "Learn"));
+  $("input").placeholder = hint || maker?.[2] || (make ? "Describe the image you want" : "Message Anu");
 }
 
 function updateSend() {
@@ -1222,11 +1250,11 @@ function setupAuth() {
 
 // ---- start ----
 
-const IDEAS = [ // the third value is what /me must report for the idea to work
-  ["Create an image", "A cosy tea stall in the hills at sunrise, watercolour style.", "images"],
+const IDEAS = [ // title, message, what /me must report for it to work, and what it makes
+  ["Create an image", "A cosy tea stall in the hills at sunrise, watercolour style.", "images", "image"],
   ["Find a flight", "Find the cheapest flight from Delhi to Mumbai next Friday.", "live_prices"],
-  ["Explain something", "Explain how a neural network learns, using a simple example."],
-  ["Write for me", "Write a polite email asking my professor for a two-day extension."],
+  ["Quiz me", "The solar system, for class 8.", "", "quiz"],
+  ["Draw a flowchart", "How to check whether a number is prime.", "", "flowchart"],
   ["Help me code", "Write a Python function that finds duplicate files in a folder."],
   ["Track a stock", "Track the Infosys share price every hour and alert me if it moves more than 2% in a day."],
 ];
@@ -1237,11 +1265,11 @@ async function loadMe() {
   $("account-name").textContent = state.me.name || state.me.email;
   $("greeting").textContent = name ? `What can I do for you, ${name}?` : "What can I do for you?";
   $("make-image").hidden = !state.me.images;
-  $("ideas").replaceChildren(...IDEAS.filter(([, , needs]) => !needs || state.me[needs]).map(([title, text, needs]) =>
+  $("ideas").replaceChildren(...IDEAS.filter(([, , needs]) => !needs || state.me[needs]).map(([title, text, , make]) =>
     el("button", { type: "button", onclick: () => {
       $("input").value = text;
       resizeInput();
-      setImageMode(needs === "images");
+      setMake(make || "");
       submit();
     } }, el("b", {}, title), text)));
 }
@@ -1293,8 +1321,16 @@ function setup() {
   setupMic();
   setupVoice();
   $("make-image").addEventListener("click", () => {
-    setImageMode($("make-image").getAttribute("aria-pressed") !== "true");
+    setMake(state.make === "image" ? "" : "image");
     $("input").focus();
+  });
+  $("learn").addEventListener("click", () => {
+    if (!$("menu").hidden) return void ($("menu").hidden = true);
+    const pick = (make) => () => { setMake(make); $("input").focus(); };
+    openMenu($("learn"), [
+      ...Object.entries(MAKERS).map(([make, [sign, label]]) => [sign, label, pick(make)]),
+      ...(state.make in MAKERS ? [["close", "Back to normal chat", pick("")]] : []),
+    ]);
   });
 
   $("composer").addEventListener("submit", (event) => {
@@ -1346,7 +1382,7 @@ function setup() {
   let timer;
   $("search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(loadChats, 250); });
   addEventListener("click", (event) => {
-    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu")) $("menu").hidden = true;
+    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu, #learn")) $("menu").hidden = true;
   });
   addEventListener("popstate", route);
   addEventListener("keydown", (event) => {

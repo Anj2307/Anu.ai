@@ -1,26 +1,28 @@
 """The agent loop as a LangGraph graph: model -> tools -> model -> ... -> done."""
 
 import asyncio
+import json
 import logging
 from datetime import datetime
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.runtime import Runtime
 from langsmith.run_helpers import trace
 from pydantic import ValidationError
 
+from anu import study
 from anu.commerce import IST
 from anu.db import new_id
-from anu.images import ImageArgs
 from anu.llm import LLMError, text_of
-from anu.tools import IMAGE_TOOL, RunContext, tools_for
+from anu.tools import RunContext, tools_for
 
 log = logging.getLogger(__name__)
 MAX_RESULT = 14_000
 KEPT_RESULT = 3_000
+GAMES = ("match", "guess")
 
 
 SHOPPING = (
@@ -41,30 +43,61 @@ class State(TypedDict):
     done: bool
 
 
-async def plan_image(state: State, ctx: RunContext) -> AIMessage:
-    """The user pressed Create image, so an image is made whatever the model does."""
-    name = IMAGE_TOOL.name
-    args = {"prompt": next(text_of(m) for m in state["messages"][::-1] if m.content)}
-    args["prompt"] = args["prompt"].strip()[:1500]
-    try:
-        whole = None
-        async for chunk in ctx.services.llm.stream(
-            state["messages"], [IMAGE_TOOL.spec()], ctx.model, ctx.vision
-        ):
-            whole = chunk if whole is None else whole + chunk
-        call = next(c for c in whole.tool_calls if c["name"] == name)
-        ImageArgs.model_validate(call["args"])
-        args = call["args"]
-    except (LLMError, StopIteration, ValidationError) as exc:
-        log.info("Using the user's own words for the image: %s", type(exc).__name__)
-    return AIMessage("", tool_calls=[{"id": new_id(), "name": name, "args": args}])
+def read_args(reply, tool) -> dict:
+    """The arguments from a tool call, or from JSON that was written as text."""
+    for call in reply.tool_calls if reply else []:
+        if call["name"] == tool.name:
+            return call["args"]
+    written = text_of(reply) if reply else ""
+    start, end = written.find("{"), written.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError(f"{tool.name} was not called")
+    args = json.loads(written[start : end + 1])
+    return args.get("arguments", args)
+
+
+async def plan_make(state: State, ctx: RunContext) -> AIMessage:
+    """The user picked what to make, so the model only fills in that one tool."""
+    [tool] = tools_for(ctx).values()
+    messages, specs = state["messages"], [tool.spec()]
+    # An image can always be made from the user's own words.
+    for _ in range(1 if ctx.make == "image" else 3):
+        try:
+            whole = None
+            async for chunk in ctx.services.llm.stream(
+                messages, specs, ctx.model, ctx.vision
+            ):
+                whole = chunk if whole is None else whole + chunk
+            args = read_args(whole, tool)
+            if ctx.make in GAMES:
+                args["kind"] = ctx.make
+            tool.args.model_validate(args)
+            break
+        except LLMError:
+            if ctx.make != "image":
+                raise
+        except (ValueError, TypeError, AttributeError) as exc:
+            log.info("%s was not usable: %s", tool.name, type(exc).__name__)
+            # Some models cannot call tools, so the next try asks for plain JSON.
+            problem = str(exc)[:600] if isinstance(exc, ValidationError) else ""
+            schema = json.dumps(tool.args.model_json_schema())
+            retry = f"Reply with only JSON that fits this schema:\n{schema}\n{problem}"
+            messages, specs = [*state["messages"], HumanMessage(retry)], None
+    else:
+        if ctx.make != "image":
+            raise LLMError(
+                "The model could not make this. Try again, or ask for fewer items."
+            )
+        words = next(text_of(m) for m in state["messages"][::-1] if m.content)
+        args = {"prompt": words.strip()[:1500]}
+    return AIMessage("", tool_calls=[{"id": new_id(), "name": tool.name, "args": args}])
 
 
 async def call_model(state: State, runtime: Runtime[RunContext]):
     ctx = runtime.context
     ctx.emit({"type": "status", "text": "Thinking"})
-    if ctx.make_image:
-        return {"messages": [await plan_image(state, ctx)], "steps": 1}
+    if ctx.make:
+        return {"messages": [await plan_make(state, ctx)], "steps": 1}
     # On the last step no tools are offered, so the run always ends in an answer.
     final = state["steps"] + 1 >= ctx.services.settings.agent_max_steps
     specs = None if final else [t.spec() for t in tools_for(ctx).values()]
@@ -129,9 +162,9 @@ async def call_tools(state: State, runtime: Runtime[RunContext]):
         )
         for call in message.invalid_tool_calls
     ]
-    if ctx.make_image and results[0].content.startswith("Error: "):
+    if ctx.make and results[0].content.startswith("Error: "):
         raise LLMError(results[0].content.removeprefix("Error: "))
-    return {"messages": results, "done": ctx.make_image}
+    return {"messages": results, "done": bool(ctx.make)}
 
 
 def next_step(state: State):
@@ -202,7 +235,7 @@ def system_prompt(
             "You have no web access in this setup. For news, shop, hotel, train or "
             "flight prices, say so instead of guessing."
         )
-    if ctx.make_image:
+    if ctx.make == "image":
         parts.append(
             "The user pressed Create image. Call create_image now, with a vivid "
             "English prompt that keeps every detail they gave. Set change_last only if "
@@ -210,6 +243,8 @@ def system_prompt(
             + " Changing is not available: describe the whole new picture instead."
             * (not settings.anu_image_model)
         )
+    elif ctx.make:
+        parts.append(study.instructions(ctx.make))
     if settings.anu_agent_features:
         parts.append(SHOPPING)
     if ctx.background:

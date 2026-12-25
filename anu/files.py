@@ -195,7 +195,10 @@ class Files:
             )
             return list(rows)
 
-    async def search(self, docs: list[File], query: str, k: int = 5) -> list[dict]:
+    async def search(
+        self, docs: list[File], query: str, k: int = 5, fill: bool = False
+    ) -> list[dict]:
+        """The best passages. With `fill`, others from all over make up the number."""
         if not docs:
             return []
         # Files never change after upload, so their ids fully identify the index.
@@ -216,4 +219,9 @@ class Files:
                 self._indexes.pop(next(iter(self._indexes)))
             self._indexes[key] = (index, chunks)
         index, chunks = self._indexes[key]
-        return [chunks[i] for i, _ in index.search(query, k)]
+        best = [i for i, _ in index.search(query, k)]
+        if fill:
+            step = max(1, len(chunks) / k)
+            spread = [int(n * step) for n in range(min(k, len(chunks)))]
+            best = sorted((best + [i for i in spread if i not in best])[:k])
+        return [chunks[i] for i in best]

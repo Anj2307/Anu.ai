@@ -57,7 +57,7 @@ async def test_button_makes_an_image_whatever_the_model_does(client, llm, servic
     chat = await new_chat(client)
     llm.script = [LLMError("down"), "I cannot draw", [("create_image", DRAW)]]
     for prompt in ("a blue boat", "a blue boat", "A red kite"):
-        last = await ask(client, chat, text="a blue boat", make_image=True)
+        last = await ask(client, chat, text="a blue boat", make="image")
         assert last["cards"][0]["prompt"] == prompt and not last["error"]
         assert last["content"] == "" and llm.tools[-1] == ["create_image"]
     llm.script = ["Still no tool"]
@@ -72,17 +72,17 @@ async def test_paid_model_changes_the_newest_image(client, llm, service, setting
     chat = await new_chat(client)
     change = {"prompt": "Make it green", "change_last": True}
     llm.script = [[("create_image", change)]]
-    last = await ask(client, chat, text="Make it green", make_image=True)
+    last = await ask(client, chat, text="Make it green", make="image")
     assert "no image" in last["error"]
-    await ask(client, chat, text="A kite", make_image=True)
+    await ask(client, chat, text="A kite", make="image")
     llm.script = [[("create_image", change)]]
-    await ask(client, chat, text="Make it green", make_image=True)
+    await ask(client, chat, text="Make it green", make="image")
     first, second = (json.loads(r.content) for r in service["asked"])
     assert first["aspect_ratio"] == "1:1" and "input_references" not in first
     sent = second["input_references"][0]["image_url"]["url"]
     assert base64.b64decode(sent.split(",")[1]) == PNG
     service["paid"] = httpx.Response(402)
-    last = await ask(client, chat, text="Another", make_image=True)
+    last = await ask(client, chat, text="Another", make="image")
     assert "no credit" in last["error"]
 
 
@@ -96,18 +96,18 @@ async def test_paid_model_changes_the_newest_image(client, llm, service, setting
 )
 async def test_failures_are_explained(client, service, answer, words):
     service["free"] = answer
-    last = await ask(client, await new_chat(client), text="A kite", make_image=True)
+    last = await ask(client, await new_chat(client), text="A kite", make="image")
     assert words in last["error"] and not last["cards"]
 
 
 async def test_limit_and_switching_off(client, llm, service, settings, monkeypatch):
     monkeypatch.setattr(images, "PER_HOUR", 1)
     chat = await new_chat(client)
-    await ask(client, chat, text="A kite", make_image=True)
-    last = await ask(client, chat, text="A kite", make_image=True)
+    await ask(client, chat, text="A kite", make="image")
+    last = await ask(client, chat, text="A kite", make="image")
     assert "an hour" in last["error"]
     settings.anu_image_model = "off"
-    body = {"text": "A kite", "make_image": True}
+    body = {"text": "A kite", "make": "image"}
     reply = await client.post(f"/api/chats/{chat}/run", json=body)
     assert reply.status_code == 400
     await ask(client, chat, text="Hi")
@@ -116,7 +116,7 @@ async def test_limit_and_switching_off(client, llm, service, settings, monkeypat
 
 async def test_branch_share_and_export(client, service):
     chat = await new_chat(client)
-    last = await ask(client, chat, text="A kite", make_image=True)
+    last = await ask(client, chat, text="A kite", make="image")
     url = f"/api/chats/{chat}/branch"
     branch = (await client.post(url, json={"message_id": last["id"]})).json()["id"]
     share = (await client.post(f"/api/chats/{chat}/share")).json()["share_id"]

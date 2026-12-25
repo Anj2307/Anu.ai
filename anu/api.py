@@ -36,6 +36,7 @@ from anu.files import FileError
 from anu.limits import rate_limit
 from anu.runs import RunError, message_dict
 from anu.security import hash_password, hash_token, new_token, verify_password
+from anu.study import CARDS, as_markdown
 from anu.tools import ToolError, add_task
 
 router = APIRouter(prefix="/api")
@@ -377,14 +378,14 @@ class RunBody(BaseModel):
     files: list[str] = Field([], max_length=10)
     message_id: str = ""
     model: str | None = None
-    make_image: bool = False
+    make: Literal["", "image", "quiz", "flashcards", "flowchart", "match", "guess"] = ""
 
 
 @router.post("/chats/{chat_id}/run")
 async def run_chat(chat_id: str, body: RunBody, user: Me, svc: Svc):
     """Start a reply and stream it as server-sent events."""
     await rate_limit(svc.cache, "runs", user.id, svc.settings.runs_per_minute)
-    if body.make_image and svc.settings.anu_image_model == "off":
+    if body.make == "image" and svc.settings.anu_image_model == "off":
         raise HTTPException(400, "Creating images is switched off.")
     try:
         run = await svc.runs.start(
@@ -395,7 +396,7 @@ async def run_chat(chat_id: str, body: RunBody, user: Me, svc: Svc):
             body.files,
             body.message_id,
             body.model,
-            make_image=body.make_image,
+            make=body.make,
         )
     except RunError as exc:
         raise HTTPException(exc.status, str(exc))
@@ -439,7 +440,9 @@ async def export_chat(chat_id: str, user: Me, svc: Svc):
     parts = [f"# {chat['title']}"]
     for m in chat["messages"]:
         pictures = [f"[Image: {c['name']}]" for c in m["cards"] if c["type"] == "image"]
-        parts.append("\n\n".join([f"**{names[m['role']]}**", m["content"], *pictures]))
+        study_cards = [as_markdown(c) for c in m["cards"] if c["type"] in CARDS]
+        whole = [f"**{names[m['role']]}**", m["content"], *pictures, *study_cards]
+        parts.append("\n\n".join(whole))
     name = quote(re.sub(r"[^\w -]", "", chat["title"]).strip() or "chat")
     return PlainTextResponse(
         "\n\n".join(parts) + "\n",
@@ -452,7 +455,7 @@ async def export_chat(chat_id: str, user: Me, svc: Svc):
 
 
 def visible_text(m: Message) -> str:
-    """Shared links hold text only, so say where an image was left out."""
+    """Shared links leave images out, so say where one was."""
     pictures = any(c["type"] == "image" for c in m.meta.get("cards", []))
     return "\n\n".join(filter(None, [m.content, "*[Image not shared]*" * pictures]))
 
@@ -500,7 +503,14 @@ async def shared_chat(share_id: str, request: Request, svc: Svc):
         )
         return {
             "title": chat.title,
-            "messages": [{"role": m.role, "content": visible_text(m)} for m in rows],
+            "messages": [
+                {
+                    "role": m.role,
+                    "content": visible_text(m),
+                    "cards": [c for c in m.meta.get("cards", []) if c["type"] in CARDS],
+                }
+                for m in rows
+            ],
         }
 
 

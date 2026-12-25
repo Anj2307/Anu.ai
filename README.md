@@ -26,6 +26,8 @@ uvicorn --factory anu.app:create_app --port 8000
 - Library: every file in one place, plus saved prompts (type `/` to use one)
 - Branch a chat from any reply
 - Images, PDFs, text and code files, plus a knowledge base for all chats
+- Learning tools: quizzes, flashcards (with Anki export), flowcharts, a matching game and
+  a word game, from any topic or from your own notes
 - Creating images, free or with a paid OpenRouter model that can also change them
 - Memory and personal instructions
 - Web search (with a Tavily key) and an exact calculator
@@ -56,7 +58,7 @@ agent.py ...... LangGraph loop: model -> tools -> model
 tools.py ...... what the agent can do, and what counts as untrusted
 llm.py ........ model streaming, fallback, resting failed models
 library.py .... projects, library, prompts, branching
-images.py ..... creating images
+images.py ..... creating images                 study.py ..... quizzes, flowcharts, games
 live.py ....... stocks, weather, prices         worker.py ... tracking and tasks
 files.py ...... uploads and document search     memory.py ... long-term memory
 cache.py ...... memory or Redis                 limits.py ... rate limits and queue

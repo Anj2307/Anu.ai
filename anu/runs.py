@@ -17,7 +17,7 @@ from langchain_core.messages import (
 )
 from sqlalchemy import delete, func, select, update
 
-from anu import memory
+from anu import memory, study
 from anu.agent import run_agent, system_prompt
 from anu.db import Conversation, File, Message, Project, User, new_id, now
 from anu.limits import Overloaded
@@ -77,7 +77,7 @@ class Runs:
         model: str | None = None,
         run_key: str = "",
         background: bool = False,
-        make_image: bool = False,
+        make: str = "",
     ) -> Run:
         """Take the chat's lease, save the user's message and begin replying."""
         run = Run(conversation_id, new_id(), user_id)
@@ -103,8 +103,8 @@ class Runs:
                 raise RunError(409, "Anu is still replying in this chat.")
             await s.refresh(chat)
             meta = {"task": True} if background else {}
-            if make_image:
-                meta["make_image"] = True
+            if make:
+                meta["make"] = make
             await self._apply(
                 s, chat, action, text.strip(), file_ids or [], message_id, meta
             )
@@ -268,7 +268,16 @@ class Runs:
             self.services.files.documents(user.id, chat.id, chat.project_id),
             memory.recall(self.db, user.id, query),
         )
-        passages = await self.services.files.search(documents, query, 4)
+        make = asked.meta.get("make", "") if asked else ""
+        if make in study.MAKERS:
+            # "A quiz from this file" matches no passage, so take some from all over.
+            given = {f["id"] for f in asked.files}
+            chosen = [d for d in documents if d.id in given]
+            passages = await self.services.files.search(
+                chosen or documents, query, 12, fill=bool(chosen)
+            )
+        else:
+            passages = await self.services.files.search(documents, query, 4)
         ctx = RunContext(
             services=self.services,
             user=user,
@@ -277,7 +286,7 @@ class Runs:
             emit=run.events.put_nowait,
             tainted=chat.tainted,
             background=background,
-            make_image=bool(asked and asked.meta.get("make_image")),
+            make=make,
             model=model,
             documents=documents,
         )

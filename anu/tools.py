@@ -20,7 +20,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select, update
 
-from anu import live, memory
+from anu import live, memory, study
 from anu.catalog import CATEGORIES
 from anu.commerce import IST, CommerceError
 from anu.db import Conversation, McpAction, Task, User, now
@@ -48,7 +48,7 @@ class RunContext:
     background: bool = False
     model: str | None = None
     vision: bool = False
-    make_image: bool = False  # the user pressed Create image
+    make: str = ""  # "image" or a key of study.MAKERS: the user chose what to make
     documents: list = field(default_factory=list)
     text: str = ""
     cards: list = field(default_factory=list)
@@ -622,13 +622,45 @@ IMAGE_TOOL = Tool(
     ImageArgs,
 )
 
+STUDY_TOOLS = [
+    Tool(
+        "make_quiz",
+        "Show an interactive quiz. Use it whenever the user wants to be tested.",
+        "Writing the quiz",
+        study.make_quiz,
+        study.QuizArgs,
+    ),
+    Tool(
+        "make_flashcards",
+        "Show flashcards to learn from.",
+        "Writing the flashcards",
+        study.make_flashcards,
+        study.FlashcardArgs,
+    ),
+    Tool(
+        "make_flowchart",
+        "Draw a flowchart of a process, algorithm or decision.",
+        "Drawing the flowchart",
+        study.make_flowchart,
+        study.FlowchartArgs,
+    ),
+    Tool(
+        "make_game",
+        "Show a small learning game built from terms and their meanings.",
+        "Making the game",
+        study.make_game,
+        study.GameArgs,
+    ),
+]
+
 
 def tools_for(ctx: RunContext) -> dict[str, Tool]:
-    if ctx.make_image:
-        return {IMAGE_TOOL.name: IMAGE_TOOL}
+    if ctx.make:
+        name = study.MAKERS[ctx.make][0] if ctx.make != "image" else IMAGE_TOOL.name
+        return {t.name: t for t in (IMAGE_TOOL, *STUDY_TOOLS) if t.name == name}
     tools = [CALCULATOR, REMEMBER, *LIVE_TOOLS]
     if not ctx.background:
-        tools.append(CREATE_TASK)
+        tools += [CREATE_TASK, *STUDY_TOOLS]
         if ctx.services.settings.anu_image_model != "off":
             tools.append(IMAGE_TOOL)
     if ctx.services.settings.tavily_api_key:
