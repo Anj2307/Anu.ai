@@ -1,6 +1,8 @@
 """HTTP API used by the web app. Every query is scoped to the signed-in user."""
 
+import asyncio
 import json
+import logging
 import re
 from datetime import datetime
 from typing import Annotated, Literal
@@ -15,12 +17,17 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    PlainTextResponse,
+    StreamingResponse,
+)
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, exists, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 
-from anu import memory
+from anu import documents, memory
 from anu.db import (
     Conversation,
     File,
@@ -40,6 +47,7 @@ from anu.study import CARDS, as_markdown
 from anu.styles import STYLES
 from anu.tools import ToolError, add_task
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 COOKIE = "anu_session"
 
@@ -515,6 +523,43 @@ async def shared_chat(share_id: str, request: Request, svc: Svc):
                 for m in rows
             ],
         }
+
+
+# ---- documents ----
+
+# A preview may run its own scripts, but cannot reach Anu, its cookie or the internet.
+PREVIEW_CSP = (
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; "
+    "style-src 'unsafe-inline'; img-src data: blob:; frame-ancestors 'self'"
+)
+
+
+class ExportBody(BaseModel):
+    title: str = Field("document", max_length=200)
+    content: str = Field(min_length=1, max_length=documents.MAX_CHARS)
+    format: Literal["pdf", "docx", "xlsx"]
+
+
+@router.post("/export")
+async def export(body: ExportBody, user: Me, svc: Svc):
+    await rate_limit(svc.cache, "export", user.id, 30)
+    make = documents.MAKE[body.format]
+    try:
+        data = await asyncio.to_thread(make, body.title, body.content)
+    except Exception as exc:
+        log.warning("Could not make a %s file: %r", body.format, exc)
+        raise HTTPException(422, "This could not be turned into that kind of file.")
+    name = quote(documents.file_name(body.title, body.format))
+    return Response(
+        data,
+        media_type=documents.TYPES[body.format],
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"},
+    )
+
+
+@router.post("/preview")
+async def preview(user: Me, html: Annotated[str, Form(max_length=200_000)]):
+    return HTMLResponse(html, headers={"Content-Security-Policy": PREVIEW_CSP})
 
 
 # ---- files ----

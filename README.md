@@ -27,6 +27,8 @@ uvicorn --factory anu.app:create_app --port 8000
 - Branch a chat from any reply
 - Images, PDF, Word, Excel, PowerPoint, text and code files, plus a knowledge base for all
   chats. Scanned pages and photos are read by OCR on your own computer
+- Makes documents, spreadsheets, web pages and code you can preview, edit and download as
+  PDF, Word or Excel. Any reply can be downloaded too
 - An arrow above each reply that shows how Anu got there: the model's reasoning and the
   tools it used. Shared links leave this out
 - Reply styles, from professional to blunt or rude, set by a button or by asking in the chat

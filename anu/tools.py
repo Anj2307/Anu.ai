@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select, update
 
 from anu import live, memory, study
+from anu.artifacts import ArtifactArgs, create_artifact
 from anu.catalog import CATEGORIES
 from anu.commerce import IST, CommerceError
 from anu.db import Conversation, McpAction, Task, User, now
@@ -74,7 +75,11 @@ class RunContext:
 
     def step(self, call: dict, label: str) -> str:
         # The search words, place or symbol. Long content stays out.
-        words = [str(v) for v in call["args"].values() if isinstance(v, (str, int))]
+        words = [
+            str(v)
+            for v in call["args"].values()
+            if isinstance(v, int) or isinstance(v, str) and len(v) <= 120
+        ]
         detail = ", ".join(w for w in words if w)[:160]
         self.trail.append({"step": label, "detail": detail})
         return detail
@@ -684,13 +689,25 @@ STUDY_TOOLS = [
 ]
 
 
+ARTIFACT_TOOL = Tool(
+    "create_artifact",
+    "Make a document, spreadsheet, web page or program the user can keep and download "
+    "as PDF, Word or Excel. Use it when they ask for a file or something to keep, "
+    "such as a resume, letter, report or budget sheet. To change one, call it again "
+    "with the whole new content.",
+    "Making your file",
+    create_artifact,
+    ArtifactArgs,
+)
+
+
 def tools_for(ctx: RunContext) -> dict[str, Tool]:
     if ctx.make:
         name = study.MAKERS[ctx.make][0] if ctx.make != "image" else IMAGE_TOOL.name
         return {t.name: t for t in (IMAGE_TOOL, *STUDY_TOOLS) if t.name == name}
     tools = [CALCULATOR, REMEMBER, *LIVE_TOOLS]
     if not ctx.background:
-        tools += [CREATE_TASK, *STUDY_TOOLS]
+        tools += [CREATE_TASK, ARTIFACT_TOOL, *STUDY_TOOLS]
         if ctx.services.settings.anu_image_model != "off":
             tools.append(IMAGE_TOOL)
     if ctx.services.settings.tavily_api_key:

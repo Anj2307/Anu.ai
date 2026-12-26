@@ -1,5 +1,6 @@
 // The web client. No framework and no build step.
 
+import { artifactCard, closePanel, exportAs, FORMATS } from "./artifacts.js";
 import { learnCard } from "./learn.js";
 
 const $ = (id) => document.getElementById(id);
@@ -218,8 +219,18 @@ function editMessage(node, m) {
 }
 
 const STUDY = new Set(["quiz", "flashcards", "flowchart", "game"]);
+const helpers = () => ({ el, icon, iconButton, copy, toast, request, renderMarkdown });
+
+/** Any reply can be kept as a file. */
+function saveMenu(anchor, content) {
+  const title = (state.chat?.title && state.chat.title !== "New chat" ? state.chat.title : "Anu reply");
+  openMenu(anchor, ["pdf", "docx", ...(/^\|.*\|\s*$/m.test(content) ? ["xlsx"] : []), "md"].map((format) =>
+    ["save", `Download as ${FORMATS[format]}`, () => exportAs(helpers(), { title, content }, format)]));
+}
+
 const drawCard = (card) => {
   if (card.type === "image") return picture(card);
+  if (card.type === "artifact") return artifactCard(card, helpers());
   return STUDY.has(card.type) ? learnCard(card, { el, icon, copy, toast }) : null;
 };
 
@@ -269,6 +280,7 @@ function assistantMessage(m, last) {
     m.content ? iconButton("copy", "Copy", () => copy(m.content)) : null,
     iconButton("good", "Good reply", rate(1), m.feedback === 1 ? "on" : ""),
     iconButton("bad", "Bad reply", rate(-1), m.feedback === -1 ? "on" : ""),
+    m.content ? iconButton("save", "Download this reply", (event) => saveMenu(event.currentTarget, m.content)) : null,
     m.content && canSpeak ? iconButton("sound", "Read aloud", () => speak(m.content)) : null,
     iconButton("branch", "Branch from here", guard(async () => {
       const branch = await api("POST", `chats/${state.chat.id}/branch`, { message_id: m.id });
@@ -658,6 +670,7 @@ async function loadMessages(id, error = "") {
 
 async function openChat(id, push = true) {
   silence();
+  closePanel();
   state.view++;
   state.project = null;
   if (push) history.pushState({}, "", `/c/${id}`);
@@ -686,6 +699,7 @@ async function openChat(id, push = true) {
 
 function newChat(push = true) {
   silence();
+  closePanel();
   state.view++;
   state.chat = null;
   state.project = null;
@@ -1520,7 +1534,7 @@ function setup() {
   let timer;
   $("search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(loadChats, 250); });
   addEventListener("click", (event) => {
-    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu, #learn, #style")) $("menu").hidden = true;
+    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu, #learn, #style, [aria-label='Download this reply']")) $("menu").hidden = true;
   });
   addEventListener("popstate", route);
   addEventListener("keydown", (event) => {

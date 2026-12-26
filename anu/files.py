@@ -149,7 +149,7 @@ def office_text(mime: str, data: bytes) -> str:
 
 def extract_text(mime: str, data: bytes, language: str = "") -> str:
     if mime.startswith("image/"):
-        text = ocr.read(data, None, language, seconds=30).get(0, "")
+        text = ocr.read(data, None, language, seconds=120).get(0, "")
     elif mime == "application/pdf":
         text = pdf_text(data, language)
     elif mime in OFFICE.values():

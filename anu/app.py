@@ -80,6 +80,7 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpx2").setLevel(logging.WARNING)
+    logging.getLogger("fontTools").setLevel(logging.WARNING)  # PDF export
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

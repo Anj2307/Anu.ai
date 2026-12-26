@@ -122,6 +122,28 @@ input:not([type=file]), textarea, select { background: var(--raised); border: 1p
 .actions .icon { width: 32px; height: 32px; }
 .actions svg { width: 17px; height: 17px; }
 .actions .on { color: var(--brand); }
+.artifact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); padding: 12px 14px; margin-bottom: 8px; }
+.artifact .open { display: flex; align-items: center; gap: 12px; text-align: left; min-width: 0; padding: 4px 6px; }
+.artifact .open:hover { background: var(--hover); }
+.artifact .open svg { width: 24px; height: 24px; flex: none; color: var(--brand); }
+.artifact b { display: block; overflow-wrap: anywhere; }
+.artifact small { color: var(--soft); }
+.saves { display: flex; flex-wrap: wrap; gap: 6px; }
+.saves button { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.saves svg { width: 15px; height: 15px; }
+.panel { position: fixed; inset: 0 0 0 auto; z-index: 30; width: min(720px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: var(--shadow); }
+.panel header { display: flex; align-items: center; gap: 6px; }
+.panel h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.panel [role=tab] { padding: 6px 14px; color: var(--soft); }
+.panel [role=tab][aria-selected=true] { background: var(--bubble); color: var(--brand); font-weight: 600; }
+.panel-body { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); }
+.panel-body .page, .panel-body pre { margin: 0; padding: 18px 22px; }
+.panel-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.panel-body textarea { display: block; width: 100%; height: 100%; resize: none; border: 0; background: none; padding: 16px 18px; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+.panel-body iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.panel .fine { margin: 0; }
+
 .thinking { color: var(--soft); font-size: 14px; margin-bottom: 8px; }
 .thinking summary { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; padding: 4px 8px; margin-left: -8px; border-radius: 8px; cursor: pointer; list-style: none; }
 .thinking summary::-webkit-details-marker { display: none; }

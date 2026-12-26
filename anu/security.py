@@ -17,7 +17,7 @@ _hashing = asyncio.Semaphore(4)
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
     "img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; "
-    "form-action 'self'; frame-ancestors 'none'"
+    "form-action 'self'; frame-src 'self'; frame-ancestors 'none'"
 )
 
 
@@ -65,7 +65,7 @@ class SecurityMiddleware:
         async def send_secured(message):
             if message["type"] == "http.response.start":
                 out = MutableHeaders(scope=message)
-                out["Content-Security-Policy"] = CSP
+                out.setdefault("Content-Security-Policy", CSP)  # previews set their own
                 out["X-Content-Type-Options"] = "nosniff"
                 out["Referrer-Policy"] = "same-origin"
                 out["Permissions-Policy"] = "microphone=(self), camera=(self)"
