@@ -58,7 +58,9 @@
       </header>
       <div id="scroll" class="scroll">
         <section id="welcome" class="welcome">
+          <img class="hero" src="/static/icon.svg" alt="" width="68" height="68">
           <h1 id="greeting"></h1>
+          <p class="tagline">Ask, learn, create and keep track, in any language.</p>
           <div id="ideas" class="ideas"></div>
         </section>
         <section id="project" class="project" hidden></section>
@@ -68,6 +70,7 @@
       <footer class="bottom" id="bottom">
         <p id="notice" class="notice" hidden></p>
         <form id="composer" class="composer">
+          <div id="quote" class="quoting" hidden></div>
           <div id="attachments" class="attachments"></div>
           <textarea id="input" rows="1" dir="auto" placeholder="Message Anu" aria-label="Message" maxlength="50000"></textarea>
           <div class="tools">
@@ -87,6 +90,7 @@
     </main>
   </div>
 
+  <button type="button" id="ask-about" class="ask-about" hidden></button>
   <aside id="panel" class="panel" aria-label="Your file" hidden></aside>
   <dialog id="dialog"></dialog>
   <div id="menu" class="menu" role="menu" hidden></div>

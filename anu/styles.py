@@ -29,3 +29,22 @@ RULES = (
 def prompt(style: str | None) -> str:
     chosen = STYLES.get(style or "")
     return RULES + (f"\nThe user's saved style is {chosen}" if chosen else "")
+
+
+# Why a reply was marked bad, and what to do about it. Only these fixed sentences
+# reach the model, never text from the rated replies.
+REASONS = {
+    "long": "keep replies shorter and leave out what was not asked",
+    "short": "give more detail, with the steps and an example",
+    "wrong": "check facts and sums carefully, and say when you are not sure",
+    "off": "answer exactly what was asked, and ask if the request is unclear",
+    "unclear": "use simpler words and a clearer structure",
+}
+
+
+def learned(reasons: list[str]) -> str:
+    """Advice from reasons given at least twice, so one rating changes nothing."""
+    advice = [text for key, text in REASONS.items() if reasons.count(key) >= 2]
+    if not advice:
+        return ""
+    return "From this user's ratings of earlier replies: " + "; ".join(advice) + "."

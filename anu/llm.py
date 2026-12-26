@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 
+from langchain_core.messages import SystemMessage
 from langchain_openai import ChatOpenAI
 from openai import APIConnectionError, APITimeoutError
 
@@ -42,6 +43,26 @@ class ChatModel(ChatOpenAI):
         return made
 
 
+# These cache only what is marked. Others cache an unchanged start by themselves.
+MARKED_CACHING = ("anthropic/", "google/gemini")
+
+
+def mark_for_caching(model: str, messages: list) -> list:
+    """Asks the provider to keep the unchanging start of the system prompt."""
+    first = messages[0] if messages else None
+    stable = first.additional_kwargs.get("stable") if first else None
+    if not stable or not model.startswith(MARKED_CACHING):
+        return messages
+    start = {
+        "type": "text",
+        "text": first.content[:stable],
+        "cache_control": {"type": "ephemeral"},
+    }
+    rest = {"type": "text", "text": first.content[stable:]}
+    parts = [start, rest] if rest["text"] else [start]
+    return [SystemMessage(parts), *messages[1:]]
+
+
 class Offline(LLMError):
     """The provider could not be reached at all, so trying again may help."""
 
@@ -66,6 +87,7 @@ class LLM:
                 model=model,
                 timeout=120,
                 max_retries=0,  # falling back to another model is faster
+                stream_usage=True,  # reports how much came from the cache
             )
         return self._clients[model]
 
@@ -103,7 +125,7 @@ class LLM:
             client = self._client(name)
             runnable = client.bind_tools(tools) if tools else client
             started = False
-            chunks = aiter(runnable.astream(messages))
+            chunks = aiter(runnable.astream(mark_for_caching(name, messages)))
             try:
                 while True:
                     limit = None if started else FIRST_TOKEN_TIMEOUT
@@ -113,6 +135,14 @@ class LLM:
                         break
                     if text_of(chunk) or chunk.tool_call_chunks:
                         started = True
+                    if usage := getattr(chunk, "usage_metadata", None):
+                        read = usage.get("input_token_details", {}).get("cache_read")
+                        log.info(
+                            "%s: %s tokens in, %s of them cached",
+                            name,
+                            usage.get("input_tokens"),
+                            read or 0,
+                        )
                     yield chunk
                 if started:
                     self._resting.pop(name, None)

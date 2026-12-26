@@ -6,7 +6,7 @@ import pytest
 
 from anu import images
 from anu.llm import LLMError
-from tests.conftest import messages, new_chat
+from tests.conftest import messages, new_chat, say
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
 DRAW = {"prompt": "A red kite", "shape": "wide"}
@@ -127,3 +127,12 @@ async def test_branch_share_and_export(client, service):
     copy = (await messages(client, branch))[-1]["cards"][0]["file"]
     assert copy != last["cards"][0]["file"]
     assert (await client.get(f"/api/files/{copy}")).content == PNG
+
+
+async def test_questions_come_before_drawing_when_the_model_asks(client, llm):
+    llm.script = ["What should you be wearing?"]
+    chat = await new_chat(client)
+    await say(client, chat, "draw me, but ask me first", make="image")
+    last = (await messages(client, chat))[-1]
+    assert last["content"] == "What should you be wearing?"
+    assert not last["cards"] and not last["error"]

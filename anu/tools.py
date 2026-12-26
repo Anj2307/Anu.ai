@@ -28,6 +28,7 @@ from anu.commerce import IST, CommerceError
 from anu.db import Conversation, McpAction, Task, User, now
 from anu.files import FileError
 from anu.images import ImageArgs, ImageError, create_image
+from anu.plain import clean_card
 
 log = logging.getLogger(__name__)
 MAX_TASKS = 20
@@ -85,6 +86,7 @@ class RunContext:
         return detail
 
     def card(self, card: dict):
+        card = clean_card(card)
         if card not in self.cards:
             self.cards.append(card)
             self.emit({"type": "card", "card": card})
@@ -650,7 +652,9 @@ DOCUMENT_TOOL = Tool(
 IMAGE_TOOL = Tool(
     "create_image",
     "Draw a picture, or change the newest one in this chat. Use it only when the user "
-    "wants an image. Never for sexual images, or for ones that could mislead people "
+    "wants an image. If they want questions or confirmation first, ask and wait. "
+    "You have never seen them, so ask how they look before drawing them. "
+    "Never for sexual images, or for ones that could mislead people "
     "about a real person.",
     "Creating the image",
     create_image,

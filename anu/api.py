@@ -44,7 +44,7 @@ from anu.limits import rate_limit
 from anu.runs import RunError, message_dict
 from anu.security import hash_password, hash_token, new_token, verify_password
 from anu.study import CARDS, as_markdown
-from anu.styles import STYLES
+from anu.styles import REASONS, STYLES
 from anu.tools import ToolError, add_task
 
 log = logging.getLogger(__name__)
@@ -431,6 +431,7 @@ async def stop_chat(chat_id: str, user: Me, svc: Svc):
 
 class Feedback(BaseModel):
     value: Literal[-1, 0, 1]
+    why: Literal["", *REASONS] = ""
 
 
 @router.post("/messages/{message_id}/feedback")
@@ -441,6 +442,7 @@ async def feedback(message_id: str, body: Feedback, user: Me, svc: Svc):
             raise HTTPException(404, "Message not found.")
         await own_chat(s, user, message.conversation_id)
         message.feedback = body.value
+        message.meta = {**message.meta, "why": body.why if body.value == -1 else ""}
     return {"ok": True}
 
 

@@ -17,11 +17,12 @@ from langchain_core.messages import (
 )
 from sqlalchemy import delete, func, select, update
 
-from anu import memory, study
+from anu import memory, study, styles
 from anu.agent import run_agent, system_prompt
 from anu.db import Conversation, File, Message, Project, User, new_id, now
 from anu.limits import Overloaded
 from anu.llm import LLMError
+from anu.plain import no_dashes
 from anu.tools import RunContext
 
 log = logging.getLogger(__name__)
@@ -301,9 +302,24 @@ class Runs:
         )
         if passages or any(m.files for m in history):
             await ctx.taint()
-        messages = [system_prompt(ctx, memories, chat.summary, passages, project)]
+        learned = styles.learned(await self._complaints(user.id))
+        messages = [
+            system_prompt(ctx, memories, chat.summary, passages, project, learned)
+        ]
         messages += await self._to_model(ctx, history)
         return ctx, messages
+
+    async def _complaints(self, user_id: str) -> list[str]:
+        """The reasons given for this user's latest bad ratings."""
+        async with self.db.read() as s:
+            rows = await s.scalars(
+                select(Message.meta)
+                .join(Conversation, Conversation.id == Message.conversation_id)
+                .where(Conversation.user_id == user_id, Message.feedback == -1)
+                .order_by(Message.created_at.desc())
+                .limit(20)
+            )
+            return [meta.get("why", "") for meta in rows]
 
     def _fit(self, newest_first: list[Message]) -> list[Message]:
         budget = self.services.settings.history_char_budget
@@ -479,7 +495,8 @@ def message_dict(m: Message) -> dict:
     return {
         "id": m.id,
         "role": m.role,
-        "content": m.content,
+        # Older replies were saved before long dashes were removed.
+        "content": no_dashes(m.content) if m.role == "assistant" else m.content,
         "files": m.files,
         "cards": m.meta.get("cards", []),
         "steps": steps,

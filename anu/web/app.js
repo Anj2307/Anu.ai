@@ -13,6 +13,7 @@ const PATHS = {
   dots: "M5 12h.01M12 12h.01M19 12h.01",
   down: "M12 5v14M6 13l6 6 6-6",
   chevron: "M6 9l6 6 6-6",
+  reply: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v4",
   up: "M12 19V5M6 11l6-6 6 6",
   stop: "M7 7h10v10H7z",
   plus: "M12 5v14M5 12h14",
@@ -122,7 +123,7 @@ const state = {
   me: null, chats: [], next: null, chat: null, messages: [],
   live: new Map(), // chat id -> reply being streamed
   opened: new Set(), // ids of replies whose thinking is unfolded
-  make: "", uploads: [], view: 0, project: null, projects: [],
+  make: "", quote: "", uploads: [], view: 0, project: null, projects: [],
 };
 const streaming = () => state.chat && state.live.has(state.chat.id);
 
@@ -188,7 +189,12 @@ function fileChip(file, onremove) {
 function userMessage(m) {
   const node = el("article", { class: "msg user" });
   if (m.files?.length) node.append(el("div", { class: "attachments" }, m.files.map((f) => fileChip(f))));
-  if (m.content) node.append(el("div", { class: "bubble", dir: "auto" }, m.content));
+  if (m.content) {
+    // A follow-up starts with the quoted part, each line marked with ">".
+    const [, quoted, text] = m.content.match(/^((?:> .*\n)+)\n([\s\S]*)$/) || [null, "", m.content];
+    node.append(el("div", { class: "bubble", dir: "auto" },
+      quoted ? el("blockquote", {}, quoted.replace(/^> /gm, "").trim()) : null, text));
+  }
   if (m.id) {
     node.append(el("div", { class: "actions" }, ...[
       iconButton("copy", "Copy", () => copy(m.content)),
@@ -250,6 +256,16 @@ function picture(card) {
   return node;
 }
 
+// The keys are the same as in anu/styles.py.
+const REASONS = { long: "Too long", short: "Too short", wrong: "Not correct", off: "Not what I asked", unclear: "Hard to follow" };
+
+function askWhy(anchor, m) {
+  openMenu(anchor, Object.entries(REASONS).map(([why, label]) => ["bad", label, guard(async () => {
+    await api("POST", `messages/${m.id}/feedback`, { value: -1, why });
+    toast("Thanks. Anu takes this into account.");
+  })]));
+}
+
 function assistantMessage(m, last) {
   const node = el("article", { class: "msg" });
   if (m.trail?.length) {
@@ -274,7 +290,9 @@ function assistantMessage(m, last) {
     const next = m.feedback === value ? 0 : value;
     await api("POST", `messages/${m.id}/feedback`, { value: next });
     m.feedback = next;
-    node.replaceWith(assistantMessage(m, last));
+    const fresh = assistantMessage(m, last);
+    node.replaceWith(fresh);
+    if (next === -1) askWhy(fresh.querySelector("[aria-label='Bad reply']"), m);
   });
   node.append(el("div", { class: "actions" },
     m.content ? iconButton("copy", "Copy", () => copy(m.content)) : null,
@@ -726,7 +744,7 @@ async function ensureChat() {
 }
 
 const submit = guard(async () => {
-  const text = $("input").value.trim();
+  let text = $("input").value.trim();
   const files = state.uploads.filter((u) => u.id);
   if (streaming() || state.sending || (!text && !files.length) || state.uploads.length !== files.length) return;
   state.sending = true;
@@ -735,6 +753,8 @@ const submit = guard(async () => {
   } finally {
     state.sending = false;
   }
+  if (state.quote && text) text = `${state.quote.replace(/^/gm, "> ")}\n\n${text}`;
+  setQuote("");
   $("input").value = "";
   state.uploads = [];
   drawUploads();
@@ -843,7 +863,49 @@ function drawUploads() {
   updateSend();
 }
 
+function setQuote(text) {
+  state.quote = text.length > 1500 ? `${text.slice(0, 1500)}…` : text;
+  $("quote").hidden = !state.quote;
+  $("quote").replaceChildren(...state.quote
+    ? [el("span", { dir: "auto" }, state.quote), iconButton("close", "Remove the quote", () => setQuote(""))]
+    : []);
+}
+
+/** Shows a Reply button over text selected in one of Anu's replies. */
+function setupQuoting() {
+  const button = $("ask-about");
+  let picked = "";
+  button.append(icon("reply"), "Reply");
+  const update = () => {
+    const selection = getSelection();
+    const holder = (node) => (node?.nodeType === Node.TEXT_NODE ? node.parentElement : node)?.closest("#messages .msg:not(.user) > .md");
+    picked = selection.isCollapsed ? "" : selection.toString().trim();
+    button.hidden = !picked || !holder(selection.anchorNode) || !holder(selection.focusNode);
+    if (button.hidden) return;
+    const at = selection.getRangeAt(0).getBoundingClientRect();
+    button.style.left = `${Math.max(8, Math.min(at.left + at.width / 2 - button.offsetWidth / 2, innerWidth - button.offsetWidth - 8))}px`;
+    // Above the selection, or below it at the top of the screen. Phones put their own menu above.
+    const above = at.top - button.offsetHeight - 8;
+    button.style.top = `${above < 56 || matchMedia("(hover: none)").matches ? Math.min(at.bottom + 8, innerHeight - 48) : above}px`;
+  };
+  // Waits until the selecting is over, so the button does not jump about.
+  let timer;
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(timer);
+    timer = setTimeout(update, 250);
+  });
+  $("scroll").addEventListener("scroll", () => { button.hidden = true; });
+  button.addEventListener("pointerdown", (event) => event.preventDefault()); // keeps the selection
+  button.addEventListener("click", () => {
+    setQuote(picked);
+    getSelection().removeAllRanges();
+    button.hidden = true;
+    $("input").focus();
+  });
+}
+
 function clearUploads() {
+  setQuote("");
   state.uploads = [];
   drawUploads();
 }
@@ -1404,11 +1466,19 @@ const IDEAS = [ // title, message, what /me must report for it to work, and what
   ["Track a stock", "Track the Infosys share price every hour and alert me if it moves more than 2% in a day."],
 ];
 
+const IDEA_ICONS = { "Create an image": "image", "Find a flight": "search", "Quiz me": "quiz", "Draw a flowchart": "flow", "Help me code": "file", "Track a stock": "clock" };
+
+function greeting(name) {
+  const hour = new Date().getHours();
+  const part = hour < 5 ? "evening" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  return name ? `Good ${part}, ${name}` : `Good ${part}`;
+}
+
 async function loadMe() {
   state.me = await api("GET", "me");
   const name = state.me.name.split(" ")[0];
   $("account-name").textContent = state.me.name || state.me.email;
-  $("greeting").textContent = name ? `What can I do for you, ${name}?` : "What can I do for you?";
+  $("greeting").textContent = greeting(name);
   $("make-image").hidden = !state.me.images;
   drawStyle();
   $("ideas").replaceChildren(...IDEAS.filter(([, , needs]) => !needs || state.me[needs]).map(([title, text, , make]) =>
@@ -1417,7 +1487,7 @@ async function loadMe() {
       resizeInput();
       setMake(make || "");
       submit();
-    } }, el("b", {}, title), text)));
+    } }, el("span", { class: "badge" }, icon(IDEA_ICONS[title] || "learn")), el("b", {}, title), el("span", {}, text))));
 }
 
 async function start() {
@@ -1466,6 +1536,7 @@ function setup() {
   setupAuth();
   setupMic();
   setupVoice();
+  setupQuoting();
   $("make-image").addEventListener("click", () => {
     setMake(state.make === "image" ? "" : "image");
     $("input").focus();

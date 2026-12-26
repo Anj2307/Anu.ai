@@ -292,6 +292,80 @@ dialog::backdrop { background: rgb(8 16 14 / .5); }
 .inline { display: flex; gap: 8px; } .inline input { flex: 1; min-width: 0; }
 .toast { position: fixed; inset: 18px auto auto 50%; margin: 0; border: 0; translate: -50% 0; background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 12px; max-width: 90vw; }
 
+.ask-about { position: fixed; z-index: 25; display: flex; align-items: center; gap: 7px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--raised); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; }
+.ask-about:hover { border-color: var(--brand); color: var(--brand); }
+.ask-about svg { width: 16px; height: 16px; }
+.quoting { display: flex; align-items: center; gap: 8px; margin: 2px 2px 8px; padding: 6px 6px 6px 12px; border-left: 3px solid var(--brand); border-radius: 8px; background: var(--side); color: var(--soft); font-size: 14px; }
+.quoting span { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.bubble blockquote { margin: 0 0 6px; padding-left: 10px; border-left: 3px solid var(--brand); color: var(--soft); font-size: 14px; max-height: 5em; overflow-y: auto; }
+
+/* ---- look and feel ---- */
+
+/* The logo's colours: teal for actions, amber for warmth. */
+:root { --glow-a: #2f9e86; --glow-b: #f3b33d; --brand-2: #23806d; --ease: cubic-bezier(.2, .7, .2, 1); }
+:root[data-theme=dark] { --brand-2: #ffd27a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --brand-2: #ffd27a; } }
+
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+::selection { background: color-mix(in srgb, var(--glow-b) 35%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+button { transition: background-color .15s, color .15s, border-color .15s, transform .15s var(--ease), box-shadow .2s; }
+button:active:enabled { transform: scale(.97); }
+
+/* Two soft lights behind the page. */
+.main, .auth {
+  background:
+    radial-gradient(60rem 34rem at 85% -12%, color-mix(in srgb, var(--glow-a) 16%, transparent), transparent 70%),
+    radial-gradient(48rem 30rem at -8% 108%, color-mix(in srgb, var(--glow-b) 13%, transparent), transparent 70%),
+    var(--bg);
+}
+.sidebar { border-right: 1px solid var(--line); padding: 12px; }
+.brand { font-size: 20px; letter-spacing: -.02em; }
+.brand img { border-radius: 8px; box-shadow: 0 3px 10px rgb(18 63 55 / .3); }
+#new-chat { border: 1px solid var(--line); background: var(--raised); font-weight: 600; border-radius: 12px; margin-bottom: 4px; box-shadow: 0 1px 3px rgb(20 40 34 / .06); }
+#new-chat:hover { border-color: var(--brand); color: var(--brand); }
+.side-action svg { color: var(--soft); }
+.chats h2 { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
+.chat.current { box-shadow: inset 3px 0 0 var(--brand); }
+
+.welcome { width: min(760px, 100%); text-align: center; animation: rise .5s var(--ease) both; }
+.hero { width: 68px; height: 68px; border-radius: 18px; margin: 0 auto 18px; display: block; box-shadow: 0 10px 34px color-mix(in srgb, var(--glow-a) 45%, transparent); animation: float 5s ease-in-out infinite; }
+.welcome h1 { font-size: clamp(28px, 4.4vw, 40px); font-weight: 750; letter-spacing: -.035em; margin-bottom: 6px; text-wrap: balance;
+  background: linear-gradient(100deg, var(--ink) 35%, var(--brand) 70%, var(--brand-2)); background-clip: text; -webkit-background-clip: text; color: transparent; padding-bottom: 4px; }
+.tagline { color: var(--soft); margin-bottom: 28px; }
+.ideas { gap: 12px; text-align: left; }
+.ideas button { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; align-content: start; background: color-mix(in srgb, var(--raised) 78%, transparent); border-radius: 18px; padding: 16px; }
+.ideas button:hover { background: var(--raised); border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); transform: translateY(-2px); box-shadow: var(--shadow); }
+.ideas .badge { grid-row: span 2; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--brand); background: color-mix(in srgb, var(--brand) 13%, transparent); }
+.ideas button:nth-child(even) .badge { color: color-mix(in srgb, var(--glow-b) 78%, var(--ink)); background: color-mix(in srgb, var(--glow-b) 18%, transparent); }
+
+.bubble { background: linear-gradient(135deg, var(--bubble), color-mix(in srgb, var(--bubble) 78%, var(--glow-a))); border-radius: 20px 20px 6px 20px; }
+.md { line-height: 1.7; }
+.learn, .artifact { box-shadow: 0 4px 18px rgb(20 40 34 / .07); }
+
+.composer { border-radius: 26px; padding: 10px; box-shadow: 0 10px 34px rgb(20 40 34 / .10); transition: border-color .2s, box-shadow .2s; }
+.composer:focus-within { border-color: color-mix(in srgb, var(--brand) 60%, var(--line)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 16%, transparent), 0 14px 40px rgb(20 40 34 / .14); }
+.send, .primary { background: linear-gradient(135deg, var(--brand), var(--brand-2)); box-shadow: 0 4px 14px color-mix(in srgb, var(--brand) 35%, transparent); }
+.send:disabled { box-shadow: none; }
+.send:hover:enabled, .primary:hover:enabled { transform: translateY(-1px); }
+
+.menu, .toast { animation: rise .18s var(--ease) both; }
+.toast { animation-name: fade; }
+.menu { background: color-mix(in srgb, var(--raised) 92%, transparent); backdrop-filter: blur(14px); }
+dialog { border: 1px solid var(--line); }
+dialog[open] { animation: rise .25s var(--ease) both; }
+dialog::backdrop { backdrop-filter: blur(4px); }
+.panel { animation: slide .28s var(--ease) both; }
+
+.auth-card { border: 1px solid var(--line); border-radius: 26px; padding: 36px; animation: rise .5s var(--ease) both; }
+.auth-card img { border-radius: 12px; box-shadow: 0 8px 24px color-mix(in srgb, var(--glow-a) 45%, transparent); }
+.auth-card input:focus { border-color: var(--brand); outline: 0; box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 16%, transparent); }
+
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide { from { translate: 40px 0; opacity: 0; } }
+@keyframes float { 50% { translate: 0 -6px; } }
+
 .scrim { position: fixed; inset: 0; background: rgb(8 16 14 / .45); z-index: 9; }
 @media (max-width: 760px) {
   .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 10; box-shadow: var(--shadow); }
@@ -301,4 +375,8 @@ dialog::backdrop { background: rgb(8 16 14 / .5); }
 @media (max-width: 460px) { .pill { padding: 0 9px; } .pill span { display: none; } }
 @media (min-width: 761px) { .scrim { display: none; } }
 @media (hover: none) { .user .actions, .chat .icon { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { * { animation-duration: 3s !important; transition: none !important; } }
+@media (max-width: 560px) { .hero { width: 52px; height: 52px; margin-bottom: 12px; } .tagline { margin-bottom: 18px; } .ideas button { padding: 12px; } }
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 3s !important; transition: none !important; }
+  .welcome, .hero, .menu, dialog[open], .panel, .auth-card { animation: none; }
+}
