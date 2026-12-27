@@ -3,6 +3,7 @@
 import { artifactCard, closePanel, exportAs, FORMATS } from "./artifacts.js";
 import { learnCard } from "./learn.js";
 import { flightsCard } from "./flights.js";
+import { askToNotify, notify, notifying, notifyReply } from "./notify.js";
 
 const $ = (id) => document.getElementById(id);
 const PATHS = {
@@ -645,6 +646,7 @@ function liveReply() {
 async function reply(body) {
   const chat = state.chat;
   const live = liveReply();
+  askToNotify(); // sending is the key press that lets the browser ask
   const voice = canSpeak && localStorage.speak === "on" ? startSpeaker() : silence();
   state.live.set(chat.id, live);
   drawMessages();
@@ -664,6 +666,7 @@ async function reply(body) {
   voice?.push(live.text, true);
   if (!live.error) await live.settle();
   live.end();
+  notifyReply(live, chat.id, openChat);
   if (live.id && live.box.node.open) state.opened.add(live.id); // stays open if it was
   state.live.delete(chat.id);
   if (state.chat?.id === chat.id) {
@@ -732,6 +735,7 @@ async function openChat(id, push = true) {
       toBottom();
       await waitUntilIdle(id);
       state.live.delete(id);
+      notifyReply(live, id, openChat);
       if (state.chat?.id === id) await loadMessages(id);
     }
   } catch (error) {
@@ -1321,7 +1325,18 @@ const openSettings = guard(async () => {
       el("button", { class: "secondary danger", onclick: deleteAccount }, "Delete account"),
       el("button", { class: "secondary", onclick: guard(async () => { await api("POST", "logout"); location.href = "/"; }) }, "Sign out")));
 
-  openDialog("Settings", el("label", {}, "Theme", theme), voices.length ? el("label", {}, "Voice", voice) : "",
+  const alerts = el("input", { type: "checkbox" });
+  alerts.checked = notifying();
+  alerts.addEventListener("change", guard(async () => {
+    localStorage.notify = alerts.checked ? "on" : "off";
+    if (!alerts.checked) return;
+    alerts.checked = await askToNotify();
+    if (alerts.checked) notify("Notifications are on.", "test");
+    else toast("Your browser is blocking notifications for this page. Allow them from the address bar.");
+  }));
+  const notifications = el("label", { class: "check" }, alerts, "Notify me when a reply is ready or something I track has news");
+
+  openDialog("Settings", el("label", {}, "Theme", theme), notifications, voices.length ? el("label", {}, "Voice", voice) : "",
     $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), profile, memory, knowledge, archive, account);
 });
 
@@ -1369,7 +1384,7 @@ const openTasks = guard(async () => {
   const form = el("form", { class: "list", onsubmit: again(async (event) => {
     event.preventDefault();
     await api("POST", "tasks", { prompt: prompt.value, start: new Date(start.value).toISOString(), every_minutes: Number(repeat.value) });
-    if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+    await askToNotify();
     toast("Anu is on it");
   }) }, el("label", {}, "What should Anu watch or do?", prompt), el("label", {}, "Start", start), el("label", {}, "Repeat", repeat),
   el("div", { class: "row" }, el("button", { class: "primary" }, "Start tracking")));
@@ -1384,17 +1399,15 @@ async function watchTasks() {
   if (!state.me) return;
   const tasks = await api("GET", "tasks").catch(() => null);
   if (!tasks) return;
-  const first = !state.taskRuns;
-  const before = state.taskRuns || {};
-  state.taskRuns = Object.fromEntries(tasks.map((t) => [t.id, t.last_run]));
-  const fresh = first ? [] : tasks.filter((t) => t.last_run > (before[t.id] || 0));
+  // Remembered in the browser, so news that came while Anu was closed is still told.
+  const seen = `runs:${state.me.email}`;
+  const before = JSON.parse(localStorage.getItem(seen) || "null");
+  localStorage.setItem(seen, JSON.stringify(Object.fromEntries(tasks.map((t) => [t.id, t.last_run]))));
+  const fresh = before ? tasks.filter((t) => t.last_run > (before[t.id] || 0)) : [];
   if (fresh.length) loadChats();
   for (const t of fresh.filter((x) => !/^\W*no alert/i.test(x.last))) {
     toast(`Task update: ${t.last.slice(0, 120)}`);
-    if ("Notification" in window && Notification.permission === "granted") {
-      const note = new Notification("Anu", { body: t.last, icon: "/static/icon.svg", tag: t.id });
-      note.onclick = () => { focus(); openChat(t.chat_id); };
-    }
+    notify(t.last, t.id, () => openChat(t.chat_id));
   }
 }
 
@@ -1526,7 +1539,6 @@ async function start() {
   $("notice").textContent = "Anu has no model key yet. Add OPENROUTER_API_KEY to the .env file and restart.";
   toggleSidebar(innerWidth > 760);
   loadChats();
-  state.taskRuns = null;
   watchTasks();
   await loadProjects();
   route();

@@ -395,3 +395,7 @@ dialog::backdrop { backdrop-filter: blur(4px); }
 .flights label { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
 .flights input, .flights select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
 .flights .booked { color: var(--brand); font-weight: 600; }
+
+/* a checkbox and its words on one line */
+dialog label.check { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+dialog label.check input { width: auto; }
