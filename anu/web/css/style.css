@@ -398,7 +398,7 @@ dialog::backdrop { backdrop-filter: blur(4px); }
 
 /* a checkbox and its words on one line */
 dialog label.check { display: flex; flex-direction: row; align-items: center; gap: 10px; }
-dialog label.check input { width: auto; }
+.dlg label.check input:not([type=file]) { width: 18px; height: 18px; flex: none; accent-color: var(--brand); }
 .flights .fare { text-align: right; }
 
 /* A document in the side panel looks like the page that will be downloaded. */
@@ -413,3 +413,33 @@ dialog label.check input { width: auto; }
 .page th { background: var(--brand); color: var(--on-brand); border: 0; }
 .page th, .page td { padding: 9px 12px; }
 .page tbody tr:nth-child(even) { background: var(--side); }
+
+/* Settings: pages down the side */
+dialog.wide { width: min(820px, calc(100vw - 24px)); height: min(620px, 86dvh); }
+dialog.wide .dlg { height: 100%; grid-template-rows: auto 1fr; }
+.settings { display: grid; grid-template-columns: 170px 1fr; gap: 20px; min-height: 0; }
+.settings nav { display: flex; flex-direction: column; gap: 4px; border-right: 1px solid var(--line); padding-right: 12px; }
+.settings nav button { text-align: left; padding: 9px 12px; border-radius: 10px; color: var(--soft); white-space: nowrap; }
+.settings nav button:hover { background: var(--hover); }
+.settings nav button[aria-selected="true"] { background: var(--bubble); color: var(--ink); font-weight: 600; }
+.settings-page { overflow-y: auto; min-height: 0; padding-right: 6px; display: grid; gap: 18px; align-content: start; }
+.settings-page section { border: 0; padding: 0; gap: 12px; }
+.settings-page section + section { border-top: 1px solid var(--line); padding-top: 18px; }
+.settings-page input:not([type=checkbox]):not([type=file]), .settings-page select, .settings-page textarea { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 9px 11px; }
+.settings-page .list > div { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { display: grid; gap: 2px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--side); }
+.tile b { font-size: 24px; color: var(--brand); }
+.tile small, .tile span { color: var(--soft); font-size: 12px; }
+.bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.bars div { display: grid; gap: 4px; text-align: center; }
+.bars span { display: flex; align-items: flex-end; height: 90px; }
+.bars i { display: block; width: 100%; border-radius: 6px 6px 2px 2px; background: var(--brand); }
+.bars small { color: var(--soft); font-size: 11px; }
+.usage table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 14px; }
+.usage td { padding: 6px 4px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.usage td + td { text-align: right; color: var(--soft); white-space: nowrap; }
+@media (max-width: 640px) {
+  .settings { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .settings nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; }
+}

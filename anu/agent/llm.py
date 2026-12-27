@@ -78,6 +78,7 @@ class LLM:
         self.settings = settings
         self._clients: dict[str, ChatModel] = {}
         self._resting: dict[str, float] = {}
+        self.record = None  # set by the app, to count tokens
 
     def _client(self, model: str):
         if model not in self._clients:
@@ -143,6 +144,8 @@ class LLM:
                             usage.get("input_tokens"),
                             read or 0,
                         )
+                        if self.record:
+                            await self.record(name, usage)
                     yield chunk
                 if started:
                     self._resting.pop(name, None)

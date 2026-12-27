@@ -4,6 +4,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -24,6 +25,7 @@ from anu.core.db import Database, Session, now
 from anu.core.limits import Gate
 from anu.core.security import SecurityMiddleware
 from anu.core.tracing import Tracing
+from anu.services import usage
 from anu.services.files import Files
 from anu.services.worker import Worker
 
@@ -72,6 +74,7 @@ def build_services(settings: Settings, llm=None) -> Services:
         tracing=Tracing(settings),
     )
     services.runs = Runs(services)
+    services.llm.record = partial(usage.record, db)
     return services
 
 

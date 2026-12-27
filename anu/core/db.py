@@ -292,6 +292,21 @@ class FlightOffer(Base):
     updated_at: Mapped[float] = mapped_column(default=now)
 
 
+class Usage(Base):
+    """Tokens of one model call."""
+
+    __tablename__ = "usage"
+    __table_args__ = (Index("ix_usage_user_time", "user_id", "created_at"),)
+    id: Mapped[str] = pk()
+    user_id: Mapped[str] = fk("users.id", index=False)
+    model: Mapped[str]
+    purpose: Mapped[str] = mapped_column(String(16))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cached_tokens: Mapped[int]
+    created_at: Mapped[float] = mapped_column(default=now)
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (Index("ix_task_due", "status", "next_run"),)

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""  # web search, news and page reading
     serpapi_api_key: str = ""  # prices, and web search without Tavily
     duffel_api_key: str = ""  # test flight bookings; only duffel_test_ works
+    anu_save_tokens: bool = True  # send only the tools a message could need
 
     # LangSmith records every step of a reply. On when the key is set.
     langsmith_api_key: str = ""

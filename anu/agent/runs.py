@@ -24,7 +24,7 @@ from anu.agent.plain import no_dashes
 from anu.agent.tools import RunContext
 from anu.core.db import Conversation, File, Message, Project, User, new_id, now
 from anu.core.limits import Overloaded
-from anu.services import live, study
+from anu.services import live, study, usage
 
 log = logging.getLogger(__name__)
 LEASE = 30
@@ -206,6 +206,8 @@ class Runs:
                 return
 
     async def _run(self, run: Run, model, run_key: str, background: bool):
+        usage.OWNER.set(run.user_id)
+        usage.PURPOSE.set("task" if background else "reply")
         with self.services.tracing.on():
             await self._reply(run, model, run_key, background)
 
@@ -437,12 +439,14 @@ class Runs:
     async def _learn(self, user_id: str, messages):
         asked = next((m for m in reversed(messages) if m.role == "user"), None)
         if asked:
+            usage.PURPOSE.set("memory")
             try:
                 await memory.learn(self.services, user_id, asked.content)
             except LLMError as exc:  # the title and summary still get their turn
                 log.warning("Could not learn from a message: %s", exc)
 
     async def _title(self, chat, messages):
+        usage.PURPOSE.set("title")
         text = "\n".join(f"{m.role}: {m.content[:600]}" for m in messages)
         title = await self.services.llm.complete(
             [
@@ -467,6 +471,7 @@ class Runs:
     async def _summarise(self, chat, old):
         if not old:
             return
+        usage.PURPOSE.set("summary")
         text = "\n".join(f"{m.role}: {m.content[:4000]}" for m in old)
         limit = self.services.settings.history_char_budget
         summary = await self.services.llm.complete(

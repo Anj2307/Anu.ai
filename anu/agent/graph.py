@@ -14,7 +14,7 @@ from langgraph.runtime import Runtime
 from langsmith.run_helpers import trace
 from pydantic import ValidationError
 
-from anu.agent import styles
+from anu.agent import budget, styles
 from anu.agent.llm import LLMError, Offline, text_of, thought_of
 from anu.agent.plain import no_dashes, settled
 from anu.agent.tools import RunContext, tools_for
@@ -157,7 +157,12 @@ async def call_model(state: State, runtime: Runtime[RunContext]):
         return {"messages": [planned], "steps": 1}
     # On the last step no tools are offered, so the run always ends in an answer.
     final = state["steps"] + 1 >= ctx.services.settings.agent_max_steps
-    specs = None if final else [t.spec() for t in tools_for(ctx).values()]
+    specs = None
+    if not final:
+        tools = tools_for(ctx)
+        saving = ctx.services.settings.anu_save_tokens
+        send = budget.needed(tools, state["messages"]) if saving else set(tools)
+        specs = [t.spec() for name, t in tools.items() if name in send]
     if ctx.text and not ctx.text.endswith("\n\n"):
         ctx.text += "\n\n"
         ctx.emit({"type": "token", "text": "\n\n"})

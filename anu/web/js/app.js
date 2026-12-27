@@ -3,6 +3,7 @@
 import { artifactCard, closePanel, exportAs, FORMATS } from "./artifacts.js";
 import { learnCard } from "./learn.js";
 import { flightsCard } from "./flights.js";
+import { usagePanel } from "./usage.js";
 import { askToNotify, notify, notifying, notifyReply } from "./notify.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1210,6 +1211,7 @@ function openDialog(title, ...content) {
   dialog.replaceChildren(el("div", { class: "dlg" },
     el("header", {}, el("h2", {}, title), iconButton("close", "Close", () => dialog.close())), ...content));
   dialog.setAttribute("aria-label", title);
+  dialog.classList.remove("wide");
   if (!dialog.open) dialog.showModal();
 }
 const closeDialog = () => $("dialog").close();
@@ -1247,7 +1249,8 @@ const shareDialog = guard(async (chat) => {
     }) }, "Stop sharing")));
 });
 
-const openSettings = guard(async () => {
+const openSettings = guard(async (tab) => {
+  if (typeof tab === "string") state.settingsTab = tab;
   const [memories, files, archived, protection] = await Promise.all([
     api("GET", "memories"), api("GET", "files"), api("GET", "chats?archived=true&limit=100"), api("GET", "me/security")]);
   const again = (fn) => guard(async (...args) => { await fn(...args); await openSettings(); });
@@ -1352,8 +1355,25 @@ const openSettings = guard(async () => {
   }));
   const notifications = el("label", { class: "check" }, alerts, "Notify me when a reply is ready or something I track has news");
 
-  openDialog("Settings", el("label", {}, "Theme", theme), notifications, voices.length ? el("label", {}, "Voice", voice) : "",
-    $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), profile, memory, knowledge, archive, safety, account);
+  const pages = {
+    General: [el("section", {}, el("label", {}, "Theme", theme), voices.length ? el("label", {}, "Voice", voice) : "",
+      $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), notifications)],
+    Personalise: [el("section", {}, profile)],
+    Memory: [memory],
+    Files: [knowledge, archive],
+    Usage: [usagePanel({ el, api })],
+    Security: [safety, account],
+  };
+  const body = el("div", { class: "settings-page" });
+  const tabs = Object.keys(pages).map((name) => el("button", { type: "button", role: "tab", onclick: () => show(name) }, name));
+  function show(name) {
+    state.settingsTab = name;
+    tabs.forEach((button) => button.setAttribute("aria-selected", String(button.textContent === name)));
+    body.replaceChildren(...pages[name]);
+  }
+  openDialog("Settings", el("div", { class: "settings" }, el("nav", { role: "tablist" }, tabs), body));
+  show(pages[state.settingsTab] ? state.settingsTab : "General");
+  $("dialog").classList.add("wide");
 });
 
 // ---- tracking and tasks ----
@@ -1633,6 +1653,7 @@ function setup() {
   $("input").addEventListener("input", () => {
     resizeInput();
     if ($("input").value === "/") promptMenu();
+    if ($("input").value === "/usage") { $("input").value = ""; openSettings("Usage"); }
   });
   $("input").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && innerWidth > 760) {
