@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # An OpenRouter model such as black-forest-labs/flux-3-image-klein costs credit.
     anu_image_model: str = ""
     tavily_api_key: str = ""  # web search, news and page reading
-    serpapi_api_key: str = ""  # live shop, hotel and flight prices
+    serpapi_api_key: str = ""  # prices, and web search without Tavily
 
     # LangSmith records every step of a reply. On when the key is set.
     langsmith_api_key: str = ""

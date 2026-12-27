@@ -83,7 +83,7 @@ async def test_hotels_and_products(client, llm, web):
 async def test_failures_do_not_leak_the_key(client, llm, web, caplog):
     web[0]["serpapi"] = 500
     told = await use(client, llm, "product_prices", {"product": "phone"})
-    assert told == "Error: Price search is not available right now."
+    assert told == "Error: Search is not available right now."
     assert "secret-key" not in caplog.text
 
 
@@ -188,3 +188,25 @@ async def test_tasks_from_chat_and_control(client, other, llm):
     assert (await client.get("/api/tasks")).json() == []
     fast = {"prompt": "Too often", "start": start, "every_minutes": 5}
     assert (await client.post("/api/tasks", json=fast)).status_code == 400
+
+
+async def test_search_uses_serpapi_without_a_tavily_key(client, llm, web, settings):
+    settings.tavily_api_key = ""
+    hit = {"title": "Found it", "link": "https://e.com", "snippet": "Body"}
+    web[0]["engine=google_news"] = {"news_results": [{**hit, "title": "Fresh"}]}
+    web[0]["engine=google&"] = {"organic_results": [hit]}
+    told = await use(client, llm, "web_search", {"query": "india"})
+    assert "Found it" in told and "https://e.com" in told
+    assert "web_search" in llm.tools[-1] and "read_page" not in llm.tools[-1]
+    told = await use(client, llm, "web_search", {"query": "india", "news": True})
+    assert "Fresh" in told
+    assert web[1][-1].url.params["q"] == "india when:7d"
+
+
+async def test_booking_gives_a_link_and_books_nothing(client, llm):
+    trip = {"origin": "New Delhi", "destination": "Jaipur", "date": SOON}
+    told = await use(client, llm, "booking_link", {**trip, "mode": "bus"})
+    assert "redbus.in/bus-tickets/new-delhi-to-jaipur" in told
+    assert "Nothing is booked" in told
+    past = {**trip, "mode": "train", "date": "2020-01-01"}
+    assert "future" in await use(client, llm, "booking_link", past)

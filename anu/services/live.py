@@ -9,6 +9,8 @@ import hashlib
 import json
 import logging
 from datetime import date, datetime, timedelta, timezone
+from typing import Literal
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, Field
@@ -207,11 +209,11 @@ async def serp(ctx, engine: str, seconds: int, **params) -> dict:
             "api_key": ctx.services.settings.serpapi_api_key,
         },
         seconds,
-        "Price search",
+        "Search",
     )
     if data.get("error"):
-        log.warning("Price search: %s", str(data["error"])[:200])
-        raise LiveError("The price search found nothing for this.")
+        log.warning("Search: %s", str(data["error"])[:200])
+        raise LiveError("The search found nothing for this.")
     return data
 
 
@@ -223,6 +225,43 @@ def check_dates(first: str, last: str = "") -> None:
         raise LiveError("Write dates as YYYY-MM-DD.")
     if start < today() or end <= start:
         raise LiveError("The dates must be in the future and in the right order.")
+
+
+class TripArgs(BaseModel):
+    mode: Literal["flight", "train", "bus"]
+    origin: str = Field(min_length=2, max_length=60, description="City, in English")
+    destination: str = Field(
+        min_length=2, max_length=60, description="City, in English"
+    )
+    date: str = Field(description="Travel date, YYYY-MM-DD")
+    passengers: int = Field(1, ge=1, le=9)
+
+
+def slug(place: str) -> str:
+    return quote("-".join(place.lower().split()), safe="-")
+
+
+async def booking_link(ctx, a: TripArgs):
+    """Where to book a trip. Anu never signs in or pays for the user."""
+    check_dates(a.date)
+    if a.mode == "flight":
+        query = f"Flights from {a.origin} to {a.destination} on {a.date} one way"
+        site, filled = "Google Flights", "route and date"
+        url = f"https://www.google.com/travel/flights?q={quote(query)}"
+    elif a.mode == "bus":
+        site, filled = "redBus", "route"
+        route = f"{slug(a.origin)}-to-{slug(a.destination)}"
+        url = f"https://www.redbus.in/bus-tickets/{route}"
+    else:
+        site, filled = "IRCTC", "nothing"
+        url = "https://www.irctc.co.in/nget/train-search"
+    return {
+        "site": site,
+        "link": url,
+        "already_filled_in": filled,
+        "trip": a.model_dump(),
+        "note": "Nothing is booked yet. The user signs in, picks a seat and pays.",
+    }
 
 
 class ProductArgs(BaseModel):

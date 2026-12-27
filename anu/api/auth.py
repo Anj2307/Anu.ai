@@ -104,7 +104,7 @@ async def me(user: Me, svc: Svc):
         "instructions": user.instructions,
         "style": user.style or "",
         "models": svc.settings.models,
-        "web_search": bool(svc.settings.tavily_api_key),
+        "web_search": bool(svc.settings.tavily_api_key or svc.settings.serpapi_api_key),
         "images": svc.settings.anu_image_model != "off",
         "image_editing": svc.settings.anu_image_model not in ("", "off"),
         "live_prices": bool(svc.settings.serpapi_api_key),

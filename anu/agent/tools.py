@@ -228,7 +228,35 @@ async def tavily(ctx, path: str, body: dict, seconds: int) -> dict:
         raise ToolError("The web is not reachable right now.")
 
 
+async def google_search(ctx, a: SearchArgs) -> dict:
+    """Web search through SerpApi, for when there is no Tavily key."""
+    query = " ".join(a.query.split())
+    if a.news:
+        data = await live.serp(ctx, "google_news", 300, q=f"{query} when:{a.days}d")
+        found, answer = data.get("news_results", []), None
+    else:
+        data = await live.serp(ctx, "google", 900, q=query)
+        found = data.get("organic_results", [])
+        box = data.get("answer_box", {})
+        answer = box.get("answer") or box.get("snippet")
+    return {
+        "answer": answer,
+        "results": [
+            {
+                "title": r.get("title"),
+                "url": r.get("link"),
+                "published": r.get("date"),
+                "content": (r.get("snippet") or "")[:1500],
+            }
+            for r in found
+            if r.get("link")
+        ][:6],
+    }
+
+
 async def web_search(ctx, a: SearchArgs):
+    if not ctx.services.settings.tavily_api_key:
+        return await google_search(ctx, a)
     body = {
         "query": " ".join(a.query.split()),
         "max_results": 6,
@@ -609,6 +637,15 @@ LIVE_TOOLS = [
         live.CurrencyArgs,
         parallel=True,
     ),
+    Tool(
+        "booking_link",
+        "Use when the user wants to book a flight, train or bus ticket. Ask for any "
+        "missing city, date or passenger count first. Gives the page where they book "
+        "and pay. Never say a ticket is booked.",
+        "Preparing your booking",
+        live.booking_link,
+        live.TripArgs,
+    ),
 ]
 PRICE_TOOLS = [
     Tool(
@@ -715,9 +752,12 @@ def tools_for(ctx: RunContext) -> dict[str, Tool]:
         tools += [CREATE_TASK, ARTIFACT_TOOL, *STUDY_TOOLS]
         if ctx.services.settings.anu_image_model != "off":
             tools.append(IMAGE_TOOL)
-    if ctx.services.settings.tavily_api_key:
-        tools += WEB_TOOLS
-    if ctx.services.settings.serpapi_api_key:
+    settings = ctx.services.settings
+    if settings.tavily_api_key:
+        tools += WEB_TOOLS  # search and page reading
+    elif settings.serpapi_api_key:
+        tools.append(WEB_TOOLS[0])  # search only
+    if settings.serpapi_api_key:
         tools += PRICE_TOOLS
     if ctx.documents:
         tools.append(DOCUMENT_TOOL)
