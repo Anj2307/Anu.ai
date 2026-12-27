@@ -667,6 +667,8 @@ async function reply(body) {
   if (!live.error) await live.settle();
   live.end();
   notifyReply(live, chat.id, openChat);
+  // Facts are saved just after a reply, so look shortly afterwards.
+  if (state.me.auto_memory && !live.error) for (const wait of [4000, 15000]) setTimeout(announceMemory, wait);
   if (live.id && live.box.node.open) state.opened.add(live.id); // stays open if it was
   state.live.delete(chat.id);
   if (state.chat?.id === chat.id) {
@@ -1284,9 +1286,17 @@ const openSettings = guard(async () => {
   }) }, field("Name", "name", input(state.me.name)), field("Style", "style", style), field("What else should Anu know or do?", "instructions", instructions),
   el("div", { class: "row" }, el("button", { class: "primary" }, "Save")));
 
+  const auto = el("input", { type: "checkbox" });
+  auto.checked = state.me.auto_memory;
+  auto.addEventListener("change", guard(async () => {
+    await api("PATCH", "me", { auto_memory: auto.checked });
+    await loadMe();
+  }));
+
   const newMemory = el("input", { placeholder: "Add a fact about you", "aria-label": "New memory", maxlength: "400" });
   const memory = el("section", {}, el("h3", {}, "Memory"),
     el("p", { class: "muted" }, "Facts Anu uses in every chat."),
+    el("label", { class: "check" }, auto, "Save facts about me by itself, from what I type"),
     el("div", { class: "list" }, memories.map((m) => el("div", {}, el("span", {}, m.text),
       m.active ? null : el("button", { class: "secondary", title: "Suggested in a chat that read outside content", onclick: again(() => api("POST", `memories/${m.id}/keep`)) }, "Keep"),
       iconButton("trash", `Forget ${m.text}`, again(() => api("DELETE", `memories/${m.id}`)))))),
@@ -1415,6 +1425,16 @@ async function watchTasks() {
     toast(`Task update: ${t.last.slice(0, 120)}`);
     notify(t.last, t.id, () => openChat(t.chat_id));
   }
+}
+
+/** Say so when something new was saved about the user. */
+async function announceMemory() {
+  const memories = await api("GET", "memories").catch(() => null);
+  if (!memories) return;
+  const known = state.memories;
+  state.memories = new Set(memories.map((m) => m.id));
+  const fresh = known ? memories.filter((m) => m.active && !known.has(m.id)) : [];
+  if (fresh.length) toast(`Saved to memory: ${fresh.map((m) => m.text).join("; ").slice(0, 140)}`);
 }
 
 function deleteAccount() {
@@ -1546,6 +1566,8 @@ async function start() {
   toggleSidebar(innerWidth > 760);
   loadChats();
   watchTasks();
+  state.memories = null;
+  announceMemory(); // notes what is already there
   await loadProjects();
   route();
 }

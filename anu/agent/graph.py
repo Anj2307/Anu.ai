@@ -372,7 +372,10 @@ def system_prompt(
     stable = "\n\n".join(parts)
     parts = [stable, f"It is {datetime.now(IST):%A %d %B %Y, %H:%M} in India."]
     if memories:
-        parts.append("What you remember:\n" + "\n".join(f"- {m}" for m in memories))
+        parts.append(
+            "What you remember (newest first; if two disagree, the newer is right):\n"
+            + "\n".join(f"- {m}" for m in memories)
+        )
     if summary:
         parts.append("Summary of the earlier part of this chat:\n" + summary)
     if ctx.documents:

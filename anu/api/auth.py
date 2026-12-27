@@ -131,6 +131,7 @@ async def me(user: Me, svc: Svc):
         "name": user.name,
         "instructions": user.instructions,
         "style": user.style or "",
+        "auto_memory": user.auto_memory is not False,
         "models": svc.settings.models,
         "web_search": bool(svc.settings.tavily_api_key or svc.settings.serpapi_api_key),
         "images": svc.settings.anu_image_model != "off",
@@ -145,6 +146,7 @@ class Profile(BaseModel):
     name: str | None = Field(None, max_length=80)
     instructions: str | None = Field(None, max_length=3000)
     style: Literal["", *STYLES] | None = None
+    auto_memory: bool | None = None
 
 
 @router.patch("/me")

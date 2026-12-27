@@ -424,6 +424,8 @@ class Runs:
                     .order_by(Message.seq)
                 )
                 messages = list(rows)
+            if not background:  # a task's text is not the user speaking now
+                await self._learn(chat.user_id, messages)
             if len(messages) == 2 and messages[0].seq == 1 and not background:
                 await self._title(chat, messages)
             size = sum(len(m.content) for m in messages)
@@ -431,6 +433,14 @@ class Runs:
                 await self._summarise(chat, messages[:-KEEP_RECENT])
         except Exception as exc:
             log.warning("Could not tidy chat %s: %s", conversation_id, exc)
+
+    async def _learn(self, user_id: str, messages):
+        asked = next((m for m in reversed(messages) if m.role == "user"), None)
+        if asked:
+            try:
+                await memory.learn(self.services, user_id, asked.content)
+            except LLMError as exc:  # the title and summary still get their turn
+                log.warning("Could not learn from a message: %s", exc)
 
     async def _title(self, chat, messages):
         text = "\n".join(f"{m.role}: {m.content[:600]}" for m in messages)
