@@ -53,12 +53,35 @@ async def duffel(settings, method: str, path: str, **kw) -> dict:
 
 
 class FlightArgs(BaseModel):
-    origin: str = Field(pattern="^[A-Za-z]{3}$", description="Airport code, like DEL")
+    origin: str = Field(
+        min_length=2, max_length=60, description="City name as the user said it"
+    )
     destination: str = Field(
-        pattern="^[A-Za-z]{3}$", description="Airport code, like BOM"
+        min_length=2, max_length=60, description="City name as the user said it"
     )
     date: str = Field(description="Travel date, YYYY-MM-DD")
     passengers: int = Field(1, ge=1, le=4, description="Adults travelling")
+
+
+async def airport(settings, place: str) -> str:
+    """The code for a city or airport. The user is never asked for codes."""
+    place = place.strip()
+    found = await duffel(
+        settings, "GET", "/places/suggestions", params={"query": place}
+    )
+    found = [p for p in found if p.get("iata_code")]
+    found.sort(key=lambda p: p.get("iata_country_code") != "IN")  # Indian ones first
+    # By name before code: "GOA" means Goa, though as a code it is Genoa's.
+    for p in found:
+        names = (p.get("city_name"), p.get("name"))
+        if place.lower() in (str(n or "").lower() for n in names):
+            return p["iata_code"]
+    if len(place) == 3 and place.isalpha():
+        if any(p["iata_code"] == place.upper() for p in found) or place.isupper():
+            return place.upper()
+    if not found:
+        raise FlightError(f"No airport was found for {place[:60]}.")
+    return found[0]["iata_code"]
 
 
 def summary(offer: dict) -> dict:
@@ -76,11 +99,13 @@ def summary(offer: dict) -> dict:
 
 async def search_flights(ctx, a: FlightArgs):
     check_dates(a.date)
+    origin = await airport(ctx.services.settings, a.origin)
+    destination = await airport(ctx.services.settings, a.destination)
     body = {
         "slices": [
             {
-                "origin": a.origin.upper(),
-                "destination": a.destination.upper(),
+                "origin": origin,
+                "destination": destination,
                 "departure_date": a.date,
             }
         ],

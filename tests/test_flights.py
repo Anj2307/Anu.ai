@@ -23,6 +23,18 @@ PERSON = {
 }
 
 
+def place(code, city, country="IN"):
+    return {"iata_code": code, "city_name": city, "iata_country_code": country}
+
+
+# What Duffel really answers: "goa" finds Genoa before Goa.
+PLACES = {
+    "goa": [place("GOA", "Genoa", "IT"), place("GOI", "Goa")],
+    "delhi": [place("YWJ", "Deline", "CA"), place("DEL", "New Delhi")],
+    "mumbai": [place("NMI", "Navi Mumbai"), place("BOM", "Mumbai")],
+}
+
+
 def offer(offer_id="off_1", amount="120.00"):
     leg = {
         "origin": {"iata_code": "DEL"},
@@ -48,6 +60,9 @@ def duffel(monkeypatch, settings):
     def handle(request):
         fake.sent.append(request)
         path = request.url.path
+        if path == "/places/suggestions":
+            asked = request.url.params["query"].lower()
+            return httpx.Response(200, json={"data": PLACES.get(asked, [])})
         if path == "/air/offer_requests":
             offers = [offer("off_2", "300.00"), offer("off_1")]
             return httpx.Response(201, json={"data": {"offers": offers}})
@@ -70,8 +85,12 @@ def duffel(monkeypatch, settings):
     return fake
 
 
+def ordered(fake) -> bool:
+    return any(r.url.path == "/air/orders" for r in fake.sent)
+
+
 async def searched(client, llm) -> tuple[str, list]:
-    args = {"origin": "del", "destination": "bom", "date": SOON}
+    args = {"origin": "DEL", "destination": "BOM", "date": SOON}
     llm.script = [[("search_flights", args)], "Pick one on the card"]
     events = await say(client, await new_chat(client), "Book me a flight")
     [card] = [e["card"] for e in events if e["type"] == "card"]
@@ -89,7 +108,7 @@ async def test_search_then_confirm_books_once(app, client, llm, duffel):
     search, [cheap, dear] = await searched(client, llm)
     assert (cheap["amount"], dear["amount"]) == ("120.00", "300.00")
     assert cheap["status"] == "offered" and cheap["airline"] == "Duffel Airways"
-    assert len(duffel.sent) == 1  # nothing is ordered by searching
+    assert not ordered(duffel)  # searching orders nothing
 
     reply = await book(client, cheap)
     assert reply.json() == {"reference": "RZPNX8"}
@@ -153,7 +172,7 @@ async def test_bad_details_are_refused(client, llm, duffel):
     assert (await book(client, cheap, passengers=[PERSON] * 2)).status_code == 400
     phone = PERSON | {"phone_number": "12345"}
     assert (await book(client, cheap, passengers=[phone])).status_code == 422
-    assert len(duffel.sent) == 1
+    assert not ordered(duffel)
 
 
 async def test_a_live_token_is_never_used(client, llm, duffel, settings):
@@ -162,3 +181,22 @@ async def test_a_live_token_is_never_used(client, llm, duffel, settings):
     await say(client, await new_chat(client))
     assert "search_flights" not in llm.tools[-1]
     assert (await book(client, cheap)).status_code == 503
+
+
+@pytest.mark.parametrize(
+    "said, code",
+    [
+        ("Delhi", "DEL"),
+        ("Goa", "GOI"),
+        ("GOA", "GOI"),
+        ("Mumbai", "BOM"),
+        ("BOM", "BOM"),
+    ],
+)
+async def test_city_names_become_the_right_codes(duffel, settings, said, code):
+    assert await flights.airport(settings, said) == code
+
+
+async def test_an_unknown_place_is_explained(duffel, settings):
+    with pytest.raises(flights.FlightError, match="No airport was found for Nowhere"):
+        await flights.airport(settings, "Nowhere")
