@@ -11,7 +11,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from anu.core.db import FlightOffer, new_id
-from anu.services.live import LiveError, check_dates
+from anu.services.live import LiveError, check_dates, fetch
 
 log = logging.getLogger(__name__)
 API = "https://api.duffel.com"
@@ -50,6 +50,30 @@ async def duffel(settings, method: str, path: str, **kw) -> dict:
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
         log.warning("Duffel request failed: %s", type(exc).__name__)
         raise Unsure("The airline service cannot be reached.")
+
+
+async def rupee_rate(services, currency: str) -> float:
+    """Today's rate into rupees, or 0 if it cannot be had."""
+    if currency == "INR":
+        return 1.0
+    try:
+        data = await fetch(
+            services,
+            "https://api.frankfurter.dev/v1/latest",
+            {"base": currency, "symbols": "INR"},
+            3600,
+            "Exchange rates",
+        )
+        return float(data["rates"]["INR"])
+    except (LiveError, KeyError, TypeError, ValueError):
+        return 0.0  # the airline's own currency is shown instead
+
+
+def price(amount: str, currency: str, rate: float) -> str:
+    charged = f"{amount} {currency}"
+    if not rate or currency == "INR":
+        return charged
+    return f"about Rs {round(float(amount) * rate):,} (charged as {charged})"
 
 
 class FlightArgs(BaseModel):
@@ -139,8 +163,11 @@ async def search_flights(ctx, a: FlightArgs):
     async with ctx.services.db.write() as s:
         s.add_all(rows)
     ctx.card({"type": "flights", "search": search})
+    rate = await rupee_rate(ctx.services, rows[0].currency)
     return {
-        "offers": [r.details | {"price": f"{r.amount} {r.currency}"} for r in rows],
+        "offers": [
+            r.details | {"price": price(r.amount, r.currency, rate)} for r in rows
+        ],
         "note": "Test mode. Nothing is booked. The user picks a flight on the card, "
         "types the passenger details there and presses Confirm. Do not ask for "
         "those details in the chat.",

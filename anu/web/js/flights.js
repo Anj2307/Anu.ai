@@ -3,6 +3,11 @@
 const when = (text) =>
   new Date(text).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+// Rupees first. The airline charges in its own currency, so that is shown too.
+const inr = (n) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+const short = (o) => (o.rupees === null ? `${o.amount} ${o.currency}` : inr(o.rupees));
+const charged = (o) => (o.rupees === null || o.currency === "INR" ? null : `charged as ${o.amount} ${o.currency}`);
+
 export function flightsCard(card, { el, api, toast }) {
   const box = el("section", { class: "learn flights" }, el("p", { class: "muted" }, "Loading flights..."));
   let shown = null; // the offer whose form is open
@@ -19,7 +24,7 @@ export function flightsCard(card, { el, api, toast }) {
     const done = offers.find((o) => o.status !== "offered");
     box.replaceChildren(
       el("h3", {}, "Flights"),
-      el("p", { class: "muted" }, "Test mode: no real ticket is issued and no money is taken."),
+      el("p", { class: "muted" }, "Test mode: no real ticket is issued and no money is taken. Rupee prices use today's exchange rate."),
       ...offers.map((o) => row(o, done, offers)),
     );
   }
@@ -30,7 +35,7 @@ export function flightsCard(card, { el, api, toast }) {
       el("div", {},
         el("b", {}, o.airline),
         el("span", {}, `${o.from} ${when(o.departs)} to ${o.to} ${when(o.arrives)}, ${stops}`)),
-      el("b", {}, `${o.amount} ${o.currency}`));
+      el("div", { class: "fare" }, el("b", {}, short(o)), el("span", {}, charged(o))));
     if (o.status === "booked") node.append(el("p", { class: "booked" }, `Test booking made. Reference ${o.reference}`));
     else if (o.status === "booking") node.append(el("p", { class: "muted" }, "Booking..."));
     else if (o.status === "unknown") node.append(el("p", { class: "problem" }, "Not clear whether this was booked. Check your Duffel dashboard."));
@@ -53,7 +58,7 @@ export function flightsCard(card, { el, api, toast }) {
         field("born_on", "Date of birth", { type: "date" }),
         field("email", "Email", { type: "email" }),
         field("phone_number", "Phone with country code", { type: "tel", placeholder: "+919876543210", pattern: "\\+[1-9][0-9]{7,14}" })));
-    const confirm = el("button", { type: "submit", class: "primary" }, `Confirm test booking: ${o.amount} ${o.currency}`);
+    const confirm = el("button", { type: "submit", class: "primary" }, `Confirm test booking: ${short(o)}`);
     return el("form", {
       onsubmit: async (event) => {
         event.preventDefault();

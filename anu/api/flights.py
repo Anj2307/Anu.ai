@@ -33,9 +33,10 @@ class Booking(BaseModel):
     currency: str = Field(max_length=3)
 
 
-def offer_dict(row: FlightOffer) -> dict:
+def offer_dict(row: FlightOffer, rate: float) -> dict:
     keys = ("id", "passengers", "amount", "currency", "status", "reference")
-    return {k: getattr(row, k) for k in keys} | row.details
+    rupees = round(float(row.amount) * rate) if rate else None
+    return {k: getattr(row, k) for k in keys} | row.details | {"rupees": rupees}
 
 
 @router.get("/flights/{search_id}")
@@ -46,10 +47,11 @@ async def list_offers(search_id: str, user: Me, svc: Svc):
                 FlightOffer.search_id == search_id, FlightOffer.user_id == user.id
             )
         )
-        offers = sorted(map(offer_dict, rows), key=lambda o: float(o["amount"]))
-    if not offers:
+        rows = sorted(rows, key=lambda r: float(r.amount))
+    if not rows:
         raise HTTPException(404, "This search is no longer there.")
-    return {"offers": offers}
+    rate = await flights.rupee_rate(svc, rows[0].currency)
+    return {"offers": [offer_dict(r, rate) for r in rows]}
 
 
 async def mark(svc, offer_row: str, **values):
@@ -89,9 +91,11 @@ async def book(offer_row: str, body: Booking, user: Me, svc: Svc):
             await mark(
                 svc, row.id, status="offered", amount=price[0], currency=price[1]
             )
+            rate = await flights.rupee_rate(svc, price[1])
             raise HTTPException(
                 409,
-                f"The price is now {price[0]} {price[1]}. Check it and confirm again.",
+                f"The price is now {flights.price(*price, rate)}. "
+                "Check it and confirm again.",
             )
         people = [
             details.model_dump(mode="json") | {"id": seat["id"]}

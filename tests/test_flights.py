@@ -82,6 +82,11 @@ def duffel(monkeypatch, settings):
 
     stand_in = SimpleNamespace(AsyncClient=client, HTTPError=httpx.HTTPError)
     monkeypatch.setattr(flights, "httpx", stand_in)
+
+    async def rates(services, url, params, seconds, name):
+        return {"rates": {"INR": 100.0}}
+
+    monkeypatch.setattr(flights, "fetch", rates)
     return fake
 
 
@@ -108,6 +113,8 @@ async def test_search_then_confirm_books_once(app, client, llm, duffel):
     search, [cheap, dear] = await searched(client, llm)
     assert (cheap["amount"], dear["amount"]) == ("120.00", "300.00")
     assert cheap["status"] == "offered" and cheap["airline"] == "Duffel Airways"
+    assert (cheap["rupees"], dear["rupees"]) == (12000, 30000)
+    assert "about Rs 12,000" in llm.seen[-1][-1].content
     assert not ordered(duffel)  # searching orders nothing
 
     reply = await book(client, cheap)
@@ -200,3 +207,14 @@ async def test_city_names_become_the_right_codes(duffel, settings, said, code):
 async def test_an_unknown_place_is_explained(duffel, settings):
     with pytest.raises(flights.FlightError, match="No airport was found for Nowhere"):
         await flights.airport(settings, "Nowhere")
+
+
+async def test_without_a_rate_the_airlines_price_is_shown(
+    client, llm, duffel, monkeypatch
+):
+    async def down(*args):
+        raise flights.LiveError("Exchange rates is not available right now.")
+
+    monkeypatch.setattr(flights, "fetch", down)
+    _, [cheap, _] = await searched(client, llm)
+    assert cheap["rupees"] is None and cheap["currency"] == "GBP"

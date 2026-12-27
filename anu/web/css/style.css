@@ -399,3 +399,4 @@ dialog::backdrop { backdrop-filter: blur(4px); }
 /* a checkbox and its words on one line */
 dialog label.check { display: flex; flex-direction: row; align-items: center; gap: 10px; }
 dialog label.check input { width: auto; }
+.flights .fare { text-align: right; }
