@@ -6,6 +6,7 @@ from anu.api import (  # noqa: F401  (registers the routes)
     documents,
     files,
     flights,
+    keys,
     memory,
     sharing,
     tasks,

@@ -8,6 +8,8 @@ from langchain_core.messages import SystemMessage
 from langchain_openai import ChatOpenAI
 from openai import APIConnectionError, APITimeoutError
 
+from anu.services import providers
+
 log = logging.getLogger(__name__)
 FIRST_TOKEN_TIMEOUT = 45
 COOL_DOWN = 30
@@ -92,7 +94,24 @@ class LLM:
             )
         return self._clients[model]
 
+    def _own_client(self, name: str, model: str):
+        """With the user's key. Never cached, so no key outlives its run."""
+        return ChatModel(
+            base_url=providers.PROVIDERS[name].base_url,
+            api_key=providers.KEYS.get()[name],
+            model=model,
+            timeout=120,
+            max_retries=1,
+            stream_usage=True,
+        )
+
     def _order(self, preferred: str | None, vision: bool) -> list[str]:
+        # The user's own model goes first, with Anu's OpenRouter models behind it.
+        if own := providers.usable(preferred) or providers.usable(
+            providers.CHOSEN.get()
+        ):
+            spare = self.settings.vision_models if vision else self.settings.models
+            return [own, *(spare if self.settings.openrouter_api_key else [])]
         models = list(self.settings.vision_models if vision else self.settings.models)
         if preferred in models:
             models.sort(key=lambda m: m != preferred)
@@ -112,18 +131,23 @@ class LLM:
                 await asyncio.sleep(wait)
 
     async def _try_models(self, messages, tools, model, vision):
-        if not self.settings.openrouter_api_key:
+        candidates = self._order(model, vision)
+        own = providers.usable(candidates[0])
+        if not own and not self.settings.openrouter_api_key:
             raise LLMError(
                 "No model key is configured. Add OPENROUTER_API_KEY to the .env file "
-                "and restart Anu."
+                "and restart Anu, or add your own key in Settings > Models."
             )
-        candidates = self._order(model, vision)
         # A lone model gets a second try, as free models often fail once.
         if len(candidates) == 1:
             candidates = candidates * 2
         error: Exception | None = None
+        own_error: Exception | None = None
         for name in candidates:
-            client = self._client(name)
+            provider, short = providers.split(name)
+            client = (
+                self._own_client(provider, short) if provider else self._client(name)
+            )
             runnable = client.bind_tools(tools) if tools else client
             started = False
             chunks = aiter(runnable.astream(mark_for_caching(name, messages)))
@@ -135,6 +159,8 @@ class LLM:
                     except StopAsyncIteration:
                         break
                     if text_of(chunk) or chunk.tool_call_chunks:
+                        if not started and own and not provider:
+                            self._say_fallback(own, own_error)
                         started = True
                     if usage := getattr(chunk, "usage_metadata", None):
                         read = usage.get("input_token_details", {}).get("cache_read")
@@ -163,6 +189,10 @@ class LLM:
                     "connection and try again."
                 )
             self._resting[name] = time.monotonic() + COOL_DOWN
+            if provider:
+                own_error = error
+        if own:
+            raise LLMError(self._explain_own(own_error, providers.split(own)[0]))
         raise LLMError(self._explain(error))
 
     @staticmethod
@@ -172,9 +202,31 @@ class LLM:
             return "The model provider refused the API key. Check OPENROUTER_API_KEY."
         if status == 402:
             return "The model provider account is out of credit."
+        if status == 429 and "per-day" in str(error):
+            return (
+                "Today's free requests are used up. They reset daily. To carry on now, "
+                "add your own key in Settings > Models."
+            )
         if status in (429, 503):
             return "The model providers are busy right now. Try again in a minute."
         return "The model is not responding right now. Please try again."
+
+    def _say_fallback(self, own: str, error) -> None:
+        if tell := providers.NOTICE.get():
+            why = self._explain_own(error, providers.split(own)[0])
+            tell(f"{why} Anu's OpenRouter model answered instead.")
+
+    @staticmethod
+    def _explain_own(error, name: str) -> str:
+        label = providers.PROVIDERS[name].label
+        status = getattr(error, "status_code", None)
+        if status in (401, 403):
+            return f"{label} refused your key. Check it in Settings > Models."
+        if status in (402, 429):
+            return f"Your {label} account is out of credit or over its limit."
+        if status == 404:
+            return f"{label} does not offer that model to your key. Pick another."
+        return f"{label} is not responding right now. Please try again."
 
     async def complete(self, messages) -> str:
         parts = [text_of(chunk) async for chunk in self.stream(messages)]

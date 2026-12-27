@@ -22,3 +22,4 @@ markdown-it-py==4.4.0
 python-docx==1.2.0
 fpdf2==2.9.0
 uharfbuzz==0.57.0
+cryptography==51.0.1

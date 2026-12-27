@@ -307,6 +307,21 @@ class Usage(Base):
     created_at: Mapped[float] = mapped_column(default=now)
 
 
+class ApiKey(Base):
+    """A user's own key for a model provider, encrypted."""
+
+    __tablename__ = "api_keys"
+    __table_args__ = (Index("ix_api_key_owner", "user_id", "provider", unique=True),)
+    id: Mapped[str] = pk()
+    user_id: Mapped[str] = fk("users.id", index=False)
+    provider: Mapped[str] = mapped_column(String(16))
+    secret: Mapped[str]
+    hint: Mapped[str] = mapped_column(String(8))  # its last characters
+    model: Mapped[str]
+    models: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[float] = mapped_column(default=now)
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (Index("ix_task_due", "status", "next_run"),)

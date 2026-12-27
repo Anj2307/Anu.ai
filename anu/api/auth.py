@@ -13,6 +13,7 @@ from anu.api.deps import COOKIE, Me, Svc, client_ip, router
 from anu.core.db import Audit, File, Session, User, now
 from anu.core.limits import rate_limit
 from anu.core.security import hash_password, hash_token, new_token, verify_password
+from anu.services import providers
 
 SHOWN = (
     "signed_in",
@@ -20,6 +21,8 @@ SHOWN = (
     "password_changed",
     "others_signed_out",
     "flight_booked",
+    "key_added",
+    "key_removed",
 )
 
 
@@ -133,11 +136,14 @@ async def me(user: Me, svc: Svc):
         "style": user.style or "",
         "auto_memory": user.auto_memory is not False,
         "models": svc.settings.models,
+        "own_models": await providers.chosen_models(svc.db, user.id),
         "web_search": bool(svc.settings.tavily_api_key or svc.settings.serpapi_api_key),
         "images": svc.settings.anu_image_model != "off",
         "image_editing": svc.settings.anu_image_model not in ("", "off"),
         "live_prices": bool(svc.settings.serpapi_api_key),
-        "model_ready": bool(svc.settings.openrouter_api_key),
+        "model_ready": bool(
+            svc.settings.openrouter_api_key or await providers.rows(svc.db, user.id)
+        ),
         "max_upload_mb": svc.settings.max_upload_mb,
     }
 

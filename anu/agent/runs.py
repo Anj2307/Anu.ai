@@ -24,7 +24,7 @@ from anu.agent.plain import no_dashes
 from anu.agent.tools import RunContext
 from anu.core.db import Conversation, File, Message, Project, User, new_id, now
 from anu.core.limits import Overloaded
-from anu.services import live, study, usage
+from anu.services import live, providers, study, usage
 
 log = logging.getLogger(__name__)
 LEASE = 30
@@ -208,6 +208,16 @@ class Runs:
     async def _run(self, run: Run, model, run_key: str, background: bool):
         usage.OWNER.set(run.user_id)
         usage.PURPOSE.set("task" if background else "reply")
+        providers.KEYS.set(await providers.keys_of(self.services, run.user_id))
+        providers.CHOSEN.set(providers.usable(model))
+        told = set()
+
+        def notice(text: str):
+            if text not in told:  # once a reply, however many calls it takes
+                told.add(text)
+                run.events.put_nowait({"type": "notice", "text": text})
+
+        providers.NOTICE.set(notice)
         with self.services.tracing.on():
             await self._reply(run, model, run_key, background)
 

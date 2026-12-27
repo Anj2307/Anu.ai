@@ -4,6 +4,7 @@ import { artifactCard, closePanel, exportAs, FORMATS } from "./artifacts.js";
 import { learnCard } from "./learn.js";
 import { flightsCard } from "./flights.js";
 import { usagePanel } from "./usage.js";
+import { modelsPanel } from "./keys.js";
 import { askToNotify, notify, notifying, notifyReply } from "./notify.js";
 
 const $ = (id) => document.getElementById(id);
@@ -627,6 +628,8 @@ function liveReply() {
     } else if (event.type === "card") {
       const drawn = drawCard(event.card);
       if (drawn) cards.append(drawn);
+    } else if (event.type === "notice") {
+      toast(event.text);
     } else if (event.type === "error") {
       live.error = event.text;
     } else if (event.type === "done") {
@@ -1333,7 +1336,7 @@ const openSettings = guard(async (tab) => {
   }) }, field("Current password", "current", input("", "password")), field("New password", "new", input("", "password")),
   el("div", { class: "row" }, el("button", { class: "secondary" }, "Change password")));
 
-  const happened = { signed_in: "Signed in", sign_in_failed: "Wrong password tried", password_changed: "Password changed", others_signed_out: "Signed out other devices", flight_booked: "Test flight booked" };
+  const happened = { signed_in: "Signed in", sign_in_failed: "Wrong password tried", password_changed: "Password changed", others_signed_out: "Signed out other devices", flight_booked: "Test flight booked", key_added: "Model key added", key_removed: "Model key removed" };
   const safety = el("section", {}, el("h3", {}, "Security"),
     el("p", { class: "muted" }, `Signed in on ${protection.devices} device${protection.devices === 1 ? "" : "s"}.`),
     el("div", { class: "list" }, protection.events.map((e) => el("div", {}, el("span", {}, happened[e.action] || e.action), el("span", { class: "muted" }, `${when(e.at)}${e.ip ? ` from ${e.ip}` : ""}`)))),
@@ -1361,6 +1364,12 @@ const openSettings = guard(async (tab) => {
     Personalise: [el("section", {}, profile)],
     Memory: [memory],
     Files: [knowledge, archive],
+    Models: [modelsPanel({ el, api, toast }, async (model) => {
+      // What was just connected or picked is used from now on.
+      localStorage.model = model;
+      await loadMe();
+      fillModels();
+    })],
     Usage: [usagePanel({ el, api })],
     Security: [safety, account],
   };
@@ -1558,6 +1567,15 @@ function greeting(name) {
   return name ? `Good ${part}, ${name}` : `Good ${part}`;
 }
 
+/** Anu's own models, then the one picked for each key the user added. */
+function fillModels() {
+  const name = (m) => (m === "openrouter/free" ? "Anu (free)" : m.split("/").pop());
+  const all = [...state.me.models.map((id) => ({ id, label: name(id) })), ...state.me.own_models];
+  $("model").replaceChildren(...all.map((m) => el("option", { value: m.id }, m.label)));
+  if (all.some((m) => m.id === localStorage.model)) $("model").value = localStorage.model;
+  $("notice").hidden = state.me.model_ready;
+}
+
 async function loadMe() {
   state.me = await api("GET", "me");
   const name = state.me.name.split(" ")[0];
@@ -1578,11 +1596,8 @@ async function start() {
   await loadMe();
   $("auth").hidden = true;
   $("app").hidden = false;
-  const label = (m) => m === "openrouter/free" ? "Anu (free)" : m.split("/").pop();
-  $("model").replaceChildren(...state.me.models.map((m) => el("option", { value: m }, label(m))));
-  if (state.me.models.includes(localStorage.model)) $("model").value = localStorage.model;
-  $("notice").hidden = state.me.model_ready;
-  $("notice").textContent = "Anu has no model key yet. Add OPENROUTER_API_KEY to the .env file and restart.";
+  fillModels();
+  $("notice").textContent = "Anu has no model key yet. Add OPENROUTER_API_KEY to the .env file, or your own key in Settings > Models.";
   toggleSidebar(innerWidth > 760);
   loadChats();
   watchTasks();

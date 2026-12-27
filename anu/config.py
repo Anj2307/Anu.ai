@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     serpapi_api_key: str = ""  # prices, and web search without Tavily
     duffel_api_key: str = ""  # test flight bookings; only duffel_test_ works
     anu_save_tokens: bool = True  # send only the tools a message could need
+    anu_secret_key: str = ""  # encrypts users' keys; empty makes data/secret.key
 
     # LangSmith records every step of a reply. On when the key is set.
     langsmith_api_key: str = ""

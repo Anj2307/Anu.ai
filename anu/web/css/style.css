@@ -443,3 +443,7 @@ dialog.wide .dlg { height: 100%; grid-template-rows: auto 1fr; }
   .settings { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .settings nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; }
 }
+.provider { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.provider-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.provider-head .connected { color: var(--good); font-size: 13px; }
+.provider .inline select, .provider .inline input { flex: 1; min-width: 0; }
