@@ -385,3 +385,13 @@ dialog::backdrop { backdrop-filter: blur(4px); }
   * { animation-duration: 3s !important; transition: none !important; }
   .welcome, .hero, .menu, dialog[open], .panel, .auth-card { animation: none; }
 }
+
+/* Test flight booking */
+.flights .flight { border-top: 1px solid var(--line); padding: 12px 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
+.flights .flight span { display: block; color: var(--soft); font-size: 13px; }
+.flights .flight > p, .flights .flight > form { grid-column: 1 / -1; }
+.flights .flight > button { grid-column: 2; justify-self: end; padding: 6px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.flights fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.flights label { display: grid; gap: 4px; font-size: 13px; color: var(--soft); }
+.flights input, .flights select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+.flights .booked { color: var(--brand); font-weight: 600; }

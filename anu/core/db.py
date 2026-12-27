@@ -272,6 +272,25 @@ class McpAction(Base):
     updated_at: Mapped[float] = mapped_column(default=now)
 
 
+class FlightOffer(Base):
+    """A flight found by a search, and what became of it. No passenger details."""
+
+    __tablename__ = "flight_offers"
+    id: Mapped[str] = pk()
+    search_id: Mapped[str] = mapped_column(String(32), index=True)
+    user_id: Mapped[str] = fk("users.id")
+    conversation_id: Mapped[str] = fk("conversations.id")
+    offer_id: Mapped[str]
+    passengers: Mapped[int]
+    amount: Mapped[str]
+    currency: Mapped[str] = mapped_column(String(3))
+    details: Mapped[dict]
+    status: Mapped[str] = mapped_column(String(16), default="offered")
+    reference: Mapped[str] = mapped_column(default="")
+    created_at: Mapped[float] = mapped_column(default=now)
+    updated_at: Mapped[float] = mapped_column(default=now)
+
+
 class Task(Base):
     __tablename__ = "tasks"
     __table_args__ = (Index("ix_task_due", "status", "next_run"),)

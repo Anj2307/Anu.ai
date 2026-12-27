@@ -27,7 +27,7 @@ from anu.agent.plain import clean_card
 from anu.commerce.catalog import CATEGORIES
 from anu.commerce.orders import IST, CommerceError
 from anu.core.db import Conversation, McpAction, Task, User, now
-from anu.services import live, study
+from anu.services import flights, live, study
 from anu.services.files import FileError
 from anu.services.images import ImageArgs, ImageError, create_image
 
@@ -648,6 +648,16 @@ LIVE_TOOLS = [
         live.TripArgs,
     ),
 ]
+FLIGHT_TOOL = Tool(
+    "search_flights",
+    "Use when the user wants to book a flight, instead of booking_link. Test mode. "
+    "Ask for any missing city, date or passenger count first. Give airport codes. "
+    "Never ask for passenger details, and never say a flight is booked.",
+    "Searching flights",
+    flights.search_flights,
+    flights.FlightArgs,
+)
+
 PICTURE_TOOL = Tool(
     "show_images",
     "Show real pictures from a Google image search with your reply. Use it when the "
@@ -772,6 +782,8 @@ def tools_for(ctx: RunContext) -> dict[str, Tool]:
         tools += PRICE_TOOLS
         if not ctx.background:
             tools.append(PICTURE_TOOL)
+    if flights.enabled(settings) and not ctx.background:
+        tools.append(FLIGHT_TOOL)
     if ctx.documents:
         tools.append(DOCUMENT_TOOL)
     if ctx.services.settings.anu_agent_features:

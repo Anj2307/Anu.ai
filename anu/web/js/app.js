@@ -2,6 +2,7 @@
 
 import { artifactCard, closePanel, exportAs, FORMATS } from "./artifacts.js";
 import { learnCard } from "./learn.js";
+import { flightsCard } from "./flights.js";
 
 const $ = (id) => document.getElementById(id);
 const PATHS = {
@@ -234,12 +235,23 @@ function saveMenu(anchor, content) {
     ["save", `Download as ${FORMATS[format]}`, () => exportAs(helpers(), { title, content }, format)]));
 }
 
-const drawCard = (card) => {
+// A card someone is using is kept, so a redraw does not undo what they did or typed.
+const inUse = new Map();
+
+function drawCard(card) {
+  if (!STUDY.has(card.type) && card.type !== "flights") return newCard(card);
+  const key = JSON.stringify(card);
+  if (!inUse.has(key)) inUse.set(key, newCard(card));
+  return inUse.get(key);
+}
+
+function newCard(card) {
   if (card.type === "image") return picture(card);
   if (card.type === "gallery") return gallery(card);
+  if (card.type === "flights") return flightsCard(card, { el, api, toast });
   if (card.type === "artifact") return artifactCard(card, helpers());
   return STUDY.has(card.type) ? learnCard(card, { el, icon, copy, toast }) : null;
-};
+}
 
 function picture(card) {
   if (!card.file) return el("p", { class: "muted" }, "This image was deleted.");

@@ -63,6 +63,7 @@ def settings(tmp_path):
         database_url=f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}",
         data_dir=tmp_path,
         serpapi_api_key="",
+        duffel_api_key="",
         langsmith_api_key="",
         anu_ocr_language="",
         redis_url="",

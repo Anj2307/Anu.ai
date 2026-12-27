@@ -80,6 +80,13 @@ tests/          run with: pytest
   and file types are checked by content. A chat that has read a web page or file can
   only *suggest* memories, so hidden instructions cannot plant them.
 
+## Test flight booking
+
+Put a Duffel **test** token (`DUFFEL_API_KEY=duffel_test_...`, from <https://duffel.com>)
+in `.env` and restart. Ask for a flight, pick one on the card, type the passenger details
+and press Confirm. No real ticket is issued. Only test tokens are accepted, the model can
+search but never book, and passenger details are neither sent to it nor stored.
+
 ## Finding problems with LangSmith
 
 Add `LANGSMITH_API_KEY` from <https://smith.langchain.com> to `.env` and restart. Every

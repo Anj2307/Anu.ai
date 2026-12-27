@@ -20,7 +20,7 @@ from anu.agent.plain import no_dashes, settled
 from anu.agent.tools import RunContext, tools_for
 from anu.commerce.orders import IST
 from anu.core.db import new_id
-from anu.services import study
+from anu.services import flights, study
 
 log = logging.getLogger(__name__)
 MAX_RESULT = 14_000
@@ -317,6 +317,12 @@ def system_prompt(
             "product overview, a place, a living thing or a device, call show_images "
             "once with a short search phrase. Not for greetings, maths or code. "
             "Some may already be shown, so never say you cannot show pictures."
+        )
+    if flights.enabled(settings) and not ctx.background and not ctx.make:
+        parts.append(
+            "Flight booking (test mode, no real tickets): for a flight the user wants "
+            "to book, call search_flights. They choose, type passenger details and "
+            "press Confirm on the card. Nothing is booked until the card says so."
         )
     if ctx.make == "image":
         parts.append(
