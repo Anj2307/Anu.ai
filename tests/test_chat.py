@@ -110,7 +110,7 @@ async def test_only_usable_tools_are_offered(client, llm, settings):
     await say(client, await new_chat(client))
     web = {"web_search", "read_page"}
     prices = {"product_prices", "hotel_prices", "flight_prices"}
-    assert set(llm.tools[-1]) == always | web | prices
+    assert set(llm.tools[-1]) == always | web | prices | {"show_images"}
 
 
 async def test_memory_carries_over_between_chats(client, llm):

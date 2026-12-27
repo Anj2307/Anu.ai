@@ -24,7 +24,7 @@ from anu.agent.plain import no_dashes
 from anu.agent.tools import RunContext
 from anu.core.db import Conversation, File, Message, Project, User, new_id, now
 from anu.core.limits import Overloaded
-from anu.services import study
+from anu.services import live, study
 
 log = logging.getLogger(__name__)
 LEASE = 30
@@ -220,6 +220,7 @@ class Runs:
                         ctx, messages = await self._prepare(
                             run, model, run_key, background
                         )
+                        await live.auto_pictures(ctx)
                         await run_agent(ctx, messages)
             except asyncio.CancelledError:
                 run.error = "" if run.stopping else "Anu was restarted."
@@ -297,6 +298,7 @@ class Runs:
             emit=run.events.put_nowait,
             tainted=chat.tainted,
             background=background,
+            asked=query,
             make=make,
             model=model,
             documents=documents,

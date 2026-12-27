@@ -8,6 +8,7 @@ Prices, hotels and flights need a SerpApi key.
 import hashlib
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 from urllib.parse import quote
@@ -225,6 +226,72 @@ def check_dates(first: str, last: str = "") -> None:
         raise LiveError("Write dates as YYYY-MM-DD.")
     if start < today() or end <= start:
         raise LiveError("The dates must be in the future and in the right order.")
+
+
+# Only these hosts may serve a picture into the page. The same list is in the CSP.
+PICTURE_HOSTS = re.compile(r"https://(serpapi\.com|[a-z0-9-]+\.gstatic\.com)/")
+
+
+class PicturesArgs(BaseModel):
+    query: str = Field(min_length=2, max_length=150, description="What to show")
+
+
+async def show_images(ctx, a: PicturesArgs):
+    if any(card["type"] == "gallery" for card in ctx.cards):
+        return "Pictures are already shown for this reply."
+    data = await serp(ctx, "google_images", 3600, q=a.query, safe="active")
+    images = [
+        {
+            "thumb": r["thumbnail"],
+            "page": r["link"],
+            "title": str(r.get("title") or "")[:120],
+            "source": str(r.get("source") or "")[:60],
+        }
+        for r in data.get("images_results", [])
+        if PICTURE_HOSTS.match(str(r.get("thumbnail") or ""))
+        and str(r.get("link") or "").startswith(("https://", "http://"))
+    ][:4]
+    if not images:
+        return "No pictures were found."
+    ctx.card({"type": "gallery", "query": a.query, "images": images})
+    # None of the web's own text goes back to the model.
+    return "The pictures are shown with your reply. Do not add image links."
+
+
+# Free models often skip show_images, so requests like these get pictures anyway.
+ASKS = re.compile(
+    r"\s*(?:please |can you )?(?:give me (?:an? )?(?:product )?overview of|"
+    r"(?:an? )?(?:product )?overview of|tell me about|show me|what does|what is|"
+    r"what's|describe|explain|review of|(?:pictures?|photos?|images?) of) "
+    r"(?:an? |the )?(.{2,80}?)(?: look like)?[ ?.!]*",
+    re.I,
+)
+# About the user, their things or abstract matters: nothing to picture.
+UNSEEN = re.compile(
+    r"\b(i|me|my|you|your|yourself|this|that|these|it|code|error|function|file|"
+    r"document|resume|cv|pdf|email|password|number|meaning|difference|price|news|"
+    r"weather|time)\b|\d *[-+*/=^] *\d",
+    re.I,
+)
+
+
+def picture_subject(text: str) -> str:
+    """What to show pictures of, or nothing."""
+    found = ASKS.fullmatch(text.strip())
+    if not found or UNSEEN.search(found[1]):
+        return ""
+    return found[1]
+
+
+async def auto_pictures(ctx):
+    settings = ctx.services.settings
+    if not settings.serpapi_api_key or ctx.background or ctx.make or ctx.documents:
+        return
+    if subject := picture_subject(ctx.asked):
+        try:
+            await show_images(ctx, PicturesArgs(query=subject))
+        except LiveError:
+            pass  # the reply matters more than its pictures
 
 
 class TripArgs(BaseModel):

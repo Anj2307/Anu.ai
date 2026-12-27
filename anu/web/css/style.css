@@ -167,6 +167,11 @@ input:not([type=file]), textarea, select { background: var(--raised); border: 1p
 @keyframes spin { to { rotate: 1turn; } }
 .picture { margin: 0 0 8px; width: fit-content; max-width: 100%; }
 .picture img { display: block; max-width: min(480px, 100%); max-height: 60dvh; border-radius: 16px; background: var(--side); }
+.gallery { margin: 0 0 10px; }
+.gallery div { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; max-width: 640px; }
+.gallery a { color: var(--soft); font-size: 12px; text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gallery img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+.gallery figcaption { color: var(--soft); font-size: 12px; margin-top: 4px; }
 .picture figcaption { display: flex; gap: 2px; margin-top: 4px; }
 .learn { border: 1px solid var(--line); border-radius: 18px; background: var(--raised); padding: 18px 20px; margin-bottom: 8px; }
 .learn h3 { display: flex; align-items: center; gap: 9px; font-size: 17px; line-height: 1.35; margin-bottom: 14px; }

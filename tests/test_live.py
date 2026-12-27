@@ -210,3 +210,41 @@ async def test_booking_gives_a_link_and_books_nothing(client, llm):
     assert "Nothing is booked" in told
     past = {**trip, "mode": "train", "date": "2020-01-01"}
     assert "future" in await use(client, llm, "booking_link", past)
+
+
+async def test_pictures_come_only_from_allowed_hosts(client, llm, web):
+    good = "https://encrypted-tbn0.gstatic.com/images?q=1"
+    found = [
+        {"thumbnail": good, "link": "https://e.com/a", "title": "Good"},
+        {"thumbnail": "https://evil.example/x.png", "link": "https://e.com/b"},
+        {"thumbnail": "https://serpapi.com.evil.example/x", "link": "https://e.com/c"},
+        {"thumbnail": good, "link": "javascript:alert(1)"},
+    ]
+    web[0]["google_images"] = {"images_results": found}
+    llm.script = [[("show_images", {"query": "red panda"})], "Here it is"]
+    events = await say(client, await new_chat(client))
+    [card] = [e["card"] for e in events if e["type"] == "card"]
+    assert [i["page"] for i in card["images"]] == ["https://e.com/a"]
+    assert "gstatic" not in llm.seen[-1][-1].content
+    reply = await client.get("/")
+    assert "https://*.gstatic.com" in reply.headers["content-security-policy"]
+
+
+def test_which_requests_get_pictures():
+    shown = live.picture_subject
+    assert shown("Give me an overview of the Sony WH-1000XM5 headphones.") == (
+        "Sony WH-1000XM5 headphones"
+    )
+    assert shown("What does a red panda look like?") == "red panda"
+    for text in ("Hi", "what is 2+2", "explain this code", "tell me about yourself"):
+        assert shown(text) == ""
+
+
+async def test_pictures_appear_even_if_the_model_asks_for_none(client, llm, web):
+    good = "https://serpapi.com/searches/a.jpeg"
+    web[0]["google_images"] = {
+        "images_results": [{"thumbnail": good, "link": "https://e.com"}]
+    }
+    events = await say(client, await new_chat(client), "Tell me about the Taj Mahal")
+    assert [e["card"]["type"] for e in events if e["type"] == "card"] == ["gallery"]
+    assert web[1][0].url.params["q"] == "Taj Mahal"

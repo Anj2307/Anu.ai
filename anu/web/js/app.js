@@ -236,6 +236,7 @@ function saveMenu(anchor, content) {
 
 const drawCard = (card) => {
   if (card.type === "image") return picture(card);
+  if (card.type === "gallery") return gallery(card);
   if (card.type === "artifact") return artifactCard(card, helpers());
   return STUDY.has(card.type) ? learnCard(card, { el, icon, copy, toast }) : null;
 };
@@ -254,6 +255,18 @@ function picture(card) {
       iconButton("copy", "Copy the description", () => copy(card.prompt)),
       state.me?.image_editing ? iconButton("pen", "Change this image", () => { setMake("image", "Say what to change"); $("input").focus(); }) : null));
   return node;
+}
+
+/** Pictures found on the web. Each one opens the page it came from. */
+function gallery(card) {
+  return el("figure", { class: "gallery" },
+    el("div", {}, card.images.map((image) => {
+      const link = el("a", { href: image.page, target: "_blank", rel: "noopener noreferrer", title: image.title },
+        el("img", { src: image.thumb, alt: image.title, loading: "lazy", referrerpolicy: "no-referrer", onerror: () => link.remove() }),
+        el("span", {}, image.source));
+      return link;
+    })),
+    el("figcaption", {}, `Pictures from the web: ${card.query}`));
 }
 
 // The keys are the same as in anu/agent/styles.py.

@@ -311,6 +311,13 @@ def system_prompt(
             "You have no web access in this setup. For news, shop, hotel, train or "
             "flight prices, say so instead of guessing."
         )
+    if settings.serpapi_api_key and not ctx.background and not ctx.make:
+        parts.append(
+            "Pictures: when you explain something a picture makes clearer, such as a "
+            "product overview, a place, a living thing or a device, call show_images "
+            "once with a short search phrase. Not for greetings, maths or code. "
+            "Some may already be shown, so never say you cannot show pictures."
+        )
     if ctx.make == "image":
         parts.append(
             "The user pressed Create image. If they ask you to question them or to "

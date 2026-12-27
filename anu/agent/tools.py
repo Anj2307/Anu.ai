@@ -53,6 +53,7 @@ class RunContext:
     model: str | None = None
     vision: bool = False
     picture_text: bool = False  # OCR found text in a picture of this chat
+    asked: str = ""  # the user's latest message
     make: str = ""  # "image" or a key of study.MAKERS: the user chose what to make
     documents: list = field(default_factory=list)
     text: str = ""
@@ -647,6 +648,16 @@ LIVE_TOOLS = [
         live.TripArgs,
     ),
 ]
+PICTURE_TOOL = Tool(
+    "show_images",
+    "Show real pictures from a Google image search with your reply. Use it when the "
+    "thing asked about is easier to understand when seen: a product, place, animal, "
+    "plant, landmark, machine or body part. Not for private people.",
+    "Finding pictures",
+    live.show_images,
+    live.PicturesArgs,
+)
+
 PRICE_TOOLS = [
     Tool(
         "product_prices",
@@ -759,6 +770,8 @@ def tools_for(ctx: RunContext) -> dict[str, Tool]:
         tools.append(WEB_TOOLS[0])  # search only
     if settings.serpapi_api_key:
         tools += PRICE_TOOLS
+        if not ctx.background:
+            tools.append(PICTURE_TOOL)
     if ctx.documents:
         tools.append(DOCUMENT_TOOL)
     if ctx.services.settings.anu_agent_features:
