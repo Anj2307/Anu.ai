@@ -1246,8 +1246,8 @@ const shareDialog = guard(async (chat) => {
 });
 
 const openSettings = guard(async () => {
-  const [memories, files, archived] = await Promise.all([
-    api("GET", "memories"), api("GET", "files"), api("GET", "chats?archived=true&limit=100")]);
+  const [memories, files, archived, protection] = await Promise.all([
+    api("GET", "memories"), api("GET", "files"), api("GET", "chats?archived=true&limit=100"), api("GET", "me/security")]);
   const again = (fn) => guard(async (...args) => { await fn(...args); await openSettings(); });
   const field = (label, name, node) => { node.name = name; return el("label", {}, label, node); };
   const input = (value = "", type = "text") => { const n = el("input", { type }); n.value = value; return n; };
@@ -1320,6 +1320,12 @@ const openSettings = guard(async () => {
   }) }, field("Current password", "current", input("", "password")), field("New password", "new", input("", "password")),
   el("div", { class: "row" }, el("button", { class: "secondary" }, "Change password")));
 
+  const happened = { signed_in: "Signed in", sign_in_failed: "Wrong password tried", password_changed: "Password changed", others_signed_out: "Signed out other devices", flight_booked: "Test flight booked" };
+  const safety = el("section", {}, el("h3", {}, "Security"),
+    el("p", { class: "muted" }, `Signed in on ${protection.devices} device${protection.devices === 1 ? "" : "s"}.`),
+    el("div", { class: "list" }, protection.events.map((e) => el("div", {}, el("span", {}, happened[e.action] || e.action), el("span", { class: "muted" }, `${when(e.at)}${e.ip ? ` from ${e.ip}` : ""}`)))),
+    protection.devices > 1 ? el("div", {}, el("button", { class: "secondary", onclick: again(() => api("POST", "me/sign-out-others")) }, "Sign out other devices")) : null);
+
   const account = el("section", {}, el("h3", {}, "Account"), el("p", { class: "muted" }, state.me.email), password,
     el("div", { class: "row" },
       el("button", { class: "secondary danger", onclick: deleteAccount }, "Delete account"),
@@ -1337,7 +1343,7 @@ const openSettings = guard(async () => {
   const notifications = el("label", { class: "check" }, alerts, "Notify me when a reply is ready or something I track has news");
 
   openDialog("Settings", el("label", {}, "Theme", theme), notifications, voices.length ? el("label", {}, "Voice", voice) : "",
-    $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), profile, memory, knowledge, archive, account);
+    $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), profile, memory, knowledge, archive, safety, account);
 });
 
 // ---- tracking and tasks ----

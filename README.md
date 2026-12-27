@@ -98,6 +98,16 @@ numbers are removed first, but names, addresses and other text are not. Set
 `LANGSMITH_HIDE_CONTENT=true` to send only timings, names and errors. Tell your users
 before you switch it on for other people.
 
+## Security
+
+- Passwords and sessions are stored only as hashes. Very common passwords are refused.
+- Settings shows recent sign-ins and wrong passwords, and can sign out other devices.
+- Strict content policy, cross-site requests refused, rate limits and size limits.
+- Text from web pages and documents is treated as information, and limits what Anu may
+  then do by itself.
+- LangSmith traces have keys, card, Aadhaar and PAN numbers, emails and phone numbers
+  masked. `LANGSMITH_HIDE_CONTENT=true` leaves all text out.
+
 ## Running it for other people
 
 Set `ANU_COOKIE_SECURE=true` and serve it over HTTPS. Set `DATABASE_URL` to PostgreSQL and

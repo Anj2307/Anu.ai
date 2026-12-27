@@ -69,6 +69,9 @@ class SecurityMiddleware:
                 out.setdefault("Content-Security-Policy", CSP)  # previews set their own
                 out["X-Content-Type-Options"] = "nosniff"
                 out["Referrer-Policy"] = "same-origin"
+                # Other sites get no handle on this window and cannot embed its data.
+                out["Cross-Origin-Opener-Policy"] = "same-origin"
+                out["Cross-Origin-Resource-Policy"] = "same-origin"
                 out["Permissions-Policy"] = "microphone=(self), camera=(self)"
                 # Without a rule, browsers keep an old script after an update.
                 private = scope["path"].startswith("/api/")

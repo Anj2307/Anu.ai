@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from anu.app import create_app
+from anu.core.tracing import mask
 from tests.conftest import new_chat, say, signed_in
 
 SECRETS = ("model-key", "trace-key", "prices-key")
@@ -77,6 +78,17 @@ async def test_replies_tools_and_errors_are_traced(settings, llm, langsmith):
     assert "pay 10917" in sent
     assert "bob@example.com" not in sent and "98765 43210" not in sent
     assert not any(secret in sent for secret in SECRETS)
+
+
+def test_secrets_and_identity_numbers_are_masked():
+    text = (
+        "card 4111 1111 1111 1111, aadhaar 2345 6789 0123, PAN ABCDE1234F, "
+        "key sk-or-v1-abcdefabcdefabcdef, Authorization: Bearer abc.def.ghi.jklmnop"
+    )
+    hidden = mask(text)
+    for secret in ("4111", "6789", "ABCDE1234F", "abcdefabcdef", "jklmnop"):
+        assert secret not in hidden
+    assert mask("order 1234567890123 of 10917") == "order 1234567890123 of 10917"
 
 
 async def test_content_can_be_hidden(settings, llm, langsmith):

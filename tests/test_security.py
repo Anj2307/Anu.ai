@@ -103,3 +103,26 @@ async def test_security_headers(client):
     reply = await client.get("/")
     assert "script-src 'self'" in reply.headers["content-security-policy"]
     assert reply.headers["x-content-type-options"] == "nosniff"
+
+
+async def test_common_passwords_are_refused(app):
+    async with new_client(app) as client:
+        for password in ("password123", "Password123", "asha.rao@example.com"):
+            body = {"email": "asha.rao@example.com", "password": password}
+            assert (await client.post("/api/signup", json=body)).status_code == 400
+
+
+async def test_sign_ins_are_listed_and_others_can_be_signed_out(app, client):
+    async with new_client(app) as second:
+        body = {"email": "a@example.com", "password": "wrong password"}
+        assert (await second.post("/api/login", json=body)).status_code == 401
+        body["password"] = "correct horse"
+        assert (await second.post("/api/login", json=body)).status_code == 200
+        seen = (await client.get("/api/me/security")).json()
+        assert seen["devices"] == 2
+        assert [e["action"] for e in seen["events"]] == ["signed_in", "sign_in_failed"]
+        assert (await client.post("/api/me/sign-out-others")).status_code == 200
+        assert (await second.get("/api/me")).status_code == 401
+        assert (await client.get("/api/me")).status_code == 200
+    headers = (await client.get("/")).headers
+    assert headers["cross-origin-opener-policy"] == "same-origin"

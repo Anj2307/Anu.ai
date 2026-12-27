@@ -13,14 +13,34 @@ from langsmith.run_helpers import tracing_context
 log = logging.getLogger(__name__)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE = re.compile(r"(?<![\w.])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?![\w.])")
+KEY = re.compile(
+    r"\b(?:sk|lsv2|tvly|duffel_test|duffel_live|ghp|gho)[-_][\w-]{16,}|"
+    r"(?<=Bearer )[\w.~+/-]{16,}=*"
+)
+CARD = re.compile(r"(?<![\w.])\d(?:[ -]?\d){12,18}(?![\w.])")
+AADHAAR = re.compile(r"(?<![\w.])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\w.])")
+PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
+
+
+def _card(found: re.Match) -> str:
+    """Only numbers that pass the check every payment card passes (Luhn)."""
+    digits = [int(c) for c in found[0] if c.isdigit()][::-1]
+    total = sum(digits[::2]) + sum(sum(divmod(d * 2, 10)) for d in digits[1::2])
+    return "[card]" if total % 10 == 0 else found[0]
+
+
+def mask(text: str) -> str:
+    text = EMAIL.sub("[email]", KEY.sub("[key]", text))
+    text = AADHAAR.sub("[aadhaar]", CARD.sub(_card, text))
+    return PHONE.sub("[phone]", PAN.sub("[pan]", text))
 
 
 def clean(value):
-    """Removes images, email addresses and Indian phone numbers."""
+    """Removes images, keys, card and identity numbers, emails and phone numbers."""
     if isinstance(value, str):
         if value.startswith("data:"):
             return "[file]"
-        return PHONE.sub("[phone]", EMAIL.sub("[email]", value))
+        return mask(value)
     if isinstance(value, dict):
         return {k: clean(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
