@@ -2,7 +2,7 @@
 
 from sqlalchemy import func, select
 
-from anu.db import Item
+from anu.core.db import Item
 
 CATEGORIES = {
     "groceries": "Groceries",

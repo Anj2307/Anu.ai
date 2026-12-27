@@ -3,8 +3,8 @@ import io
 import pytest
 from pypdf import PdfWriter
 
-from anu.files import CHUNK, split_text
-from anu.search import Bm25, tokenize
+from anu.services.files import CHUNK, split_text
+from anu.services.search import Bm25, tokenize
 from tests.conftest import messages, new_chat, say
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 20

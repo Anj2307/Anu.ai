@@ -19,8 +19,8 @@ from typing import Protocol
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
-from anu.catalog import CATEGORIES
-from anu.db import (
+from anu.commerce.catalog import CATEGORIES
+from anu.core.db import (
     Audit,
     Booking,
     CartLine,
@@ -31,7 +31,7 @@ from anu.db import (
     User,
     now,
 )
-from anu.search import Bm25
+from anu.services.search import Bm25
 
 log = logging.getLogger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30))

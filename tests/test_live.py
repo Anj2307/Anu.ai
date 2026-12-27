@@ -4,11 +4,11 @@ from datetime import datetime, timedelta
 import httpx
 import pytest
 
-from anu import live
-from anu.commerce import IST, today
-from anu.db import Task, now
-from anu.llm import LLMError
-from anu.worker import Worker
+from anu.agent.llm import LLMError
+from anu.commerce.orders import IST, today
+from anu.core.db import Task, now
+from anu.services import live
+from anu.services.worker import Worker
 from tests.conftest import messages, new_chat, say
 
 SOON = (today() + timedelta(days=20)).isoformat()

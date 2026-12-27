@@ -4,7 +4,7 @@ from docx import Document
 from openpyxl import load_workbook
 from pypdf import PdfReader
 
-from anu import documents
+from anu.services import documents
 from tests.conftest import messages, new_chat, new_client, say
 
 TEXT = """# Monthly budget

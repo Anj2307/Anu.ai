@@ -2,7 +2,7 @@
 
 from langchain_core.messages import AIMessageChunk
 
-from anu.llm import ChatModel, thought_of
+from anu.agent.llm import ChatModel, thought_of
 from tests.conftest import messages, new_chat, say
 
 

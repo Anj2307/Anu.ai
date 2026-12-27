@@ -56,21 +56,17 @@ for Anu.
 ## How it fits together
 
 ```
-browser (anu/web)
-   |  JSON and server-sent events
-api.py ........ routes; every query is limited to the signed-in user
-runs.py ....... one reply per chat, saving, stopping, titles, summaries
-agent.py ...... LangGraph loop: model -> tools -> model
-tools.py ...... what the agent can do, and what counts as untrusted
-llm.py ........ model streaming, fallback, resting failed models
-library.py .... projects, library, prompts, branching
-images.py ..... creating images                 study.py ..... quizzes, flowcharts, games
-live.py ....... stocks, weather, prices         worker.py ... tracking and tasks
-files.py ...... uploads and document search     memory.py ... long-term memory
-cache.py ...... memory or Redis                 limits.py ... rate limits and queue
-security.py ... passwords, tokens, headers      db.py ....... SQLite or PostgreSQL
-ocr.py ........ scans and photos to text        styles.py .... how Anu talks
-tracing.py .... optional LangSmith tracing
+anu/
+  app.py        starts the server
+  config.py     settings, read from .env
+  api/          HTTP routes, one file per topic: auth, chats, files, library, tasks...
+  agent/        the assistant: graph.py (LangGraph loop), llm.py, tools.py, runs.py,
+                memory.py, styles.py
+  services/     files, ocr, search, documents, images, live data, study, worker
+  core/         database, cache, rate limits, security, tracing
+  commerce/     shopping, booking and MCP (unfinished, switched off)
+  web/          index.html, css/, js/, vendor/
+tests/          run with: pytest
 ```
 
 - **Speed:** web searches are cached and identical requests share one lookup. Document

@@ -7,9 +7,9 @@ import pytest
 from openpyxl import Workbook
 from PIL import Image, ImageDraw, ImageFont
 
-from anu import ocr
-from anu.files import detect, extract_text
-from anu.llm import LLMError
+from anu.agent.llm import LLMError
+from anu.services import ocr
+from anu.services.files import detect, extract_text
 from tests.conftest import messages, new_chat, say
 
 CV = b"Asha Verma, civil engineer. Built two bridges in Kerala. Plays chess."

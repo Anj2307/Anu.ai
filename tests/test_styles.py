@@ -1,4 +1,4 @@
-from anu.styles import STYLES
+from anu.agent.styles import STYLES
 from tests.conftest import new_chat, say
 
 
@@ -24,5 +24,5 @@ async def test_unknown_styles_are_refused(client):
 
 
 async def test_scripts_are_checked_for_updates(client):
-    reply = await client.get("/static/app.js")
+    reply = await client.get("/static/js/app.js")
     assert reply.headers["cache-control"] == "no-cache" and reply.headers["etag"]

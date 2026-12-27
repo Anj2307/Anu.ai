@@ -15,9 +15,9 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from anu.db import File, new_id
-from anu.files import FileError, detect
-from anu.limits import rate_limit
+from anu.core.db import File, new_id
+from anu.core.limits import rate_limit
+from anu.services.files import FileError, detect
 
 log = logging.getLogger(__name__)
 FREE_URL = "https://image.pollinations.ai/prompt/"

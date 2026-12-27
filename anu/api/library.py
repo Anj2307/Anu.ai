@@ -6,10 +6,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 
-from anu.api import Me, Svc, chat_dict, file_dict, own_chat
-from anu.db import Conversation, File, Message, Project, Prompt, User, now
-from anu.files import FileError
-from anu.limits import rate_limit
+from anu.api.deps import Me, Svc, chat_dict, file_dict, own_chat
+from anu.core.db import Conversation, File, Message, Project, Prompt, User, now
+from anu.core.limits import rate_limit
+from anu.services.files import FileError
 
 router = APIRouter(prefix="/api")
 MAX_PROJECTS = 100

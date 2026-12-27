@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from anu.db import Session, User
+from anu.core.db import Session, User
 from tests.conftest import new_chat, new_client, say, signed_in
 from tests.test_files import PNG, upload
 

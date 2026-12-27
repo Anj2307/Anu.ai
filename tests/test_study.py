@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from anu.study import FlowchartArgs, GameArgs, Question
+from anu.services.study import FlowchartArgs, GameArgs, Question
 from tests.conftest import messages, new_chat
 
 QUIZ = {

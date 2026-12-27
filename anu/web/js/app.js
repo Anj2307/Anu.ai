@@ -256,7 +256,7 @@ function picture(card) {
   return node;
 }
 
-// The keys are the same as in anu/styles.py.
+// The keys are the same as in anu/agent/styles.py.
 const REASONS = { long: "Too long", short: "Too short", wrong: "Not correct", off: "Not what I asked", unclear: "Hard to follow" };
 
 function askWhy(anchor, m) {
@@ -783,7 +783,7 @@ function setMake(make, hint) {
   $("input").placeholder = hint || maker?.[2] || (make ? "Describe the image you want" : "Message Anu");
 }
 
-// How Anu talks. The keys are the same as in anu/styles.py.
+// How Anu talks. The keys are the same as in anu/agent/styles.py.
 const STYLES = {
   "": ["Normal", "Clear and warm"],
   professional: ["Professional", "Polished and businesslike"],

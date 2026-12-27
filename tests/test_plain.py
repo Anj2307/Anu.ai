@@ -1,6 +1,6 @@
 import pytest
 
-from anu.plain import clean_card, no_dashes
+from anu.agent.plain import clean_card, no_dashes
 from tests.conftest import messages, new_chat, say
 
 D = "\u2014"

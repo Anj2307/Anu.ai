@@ -2,8 +2,8 @@
 
 from sqlalchemy import func, select
 
-from anu.db import Memory
-from anu.search import Bm25
+from anu.core.db import Memory
+from anu.services.search import Bm25
 
 MAX_MEMORIES = 200
 ALWAYS = 12  # the newest facts are always included

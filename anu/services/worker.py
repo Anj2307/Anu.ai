@@ -9,8 +9,8 @@ import logging
 
 from sqlalchemy import select, update
 
-from anu.db import Task, now
-from anu.runs import RunError
+from anu.agent.runs import RunError
+from anu.core.db import Task, now
 
 log = logging.getLogger(__name__)
 TICK = 15

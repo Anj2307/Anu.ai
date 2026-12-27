@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 import httpx
 from pydantic import BaseModel, Field
 
-from anu.commerce import today
+from anu.commerce.orders import today
 
 log = logging.getLogger(__name__)
 WEATHER = {

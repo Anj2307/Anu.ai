@@ -4,8 +4,8 @@ import json
 import httpx
 import pytest
 
-from anu import images
-from anu.llm import LLMError
+from anu.agent.llm import LLMError
+from anu.services import images
 from tests.conftest import messages, new_chat, say
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50

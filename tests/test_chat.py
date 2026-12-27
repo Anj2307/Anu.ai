@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from anu.db import Conversation
-from anu.llm import LLMError
+from anu.agent.llm import LLMError
+from anu.core.db import Conversation
 from tests.conftest import messages, new_chat, say
 
 

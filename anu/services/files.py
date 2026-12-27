@@ -11,9 +11,9 @@ from xml.etree import ElementTree
 
 from sqlalchemy import and_, func, or_, select
 
-from anu import ocr
-from anu.db import Chunk, File, new_id
-from anu.search import Bm25
+from anu.core.db import Chunk, File, new_id
+from anu.services import ocr
+from anu.services.search import Bm25
 
 log = logging.getLogger(__name__)
 CHUNK, OVERLAP = 1200, 150

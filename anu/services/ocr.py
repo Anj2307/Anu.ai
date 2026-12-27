@@ -28,14 +28,14 @@ def read(data: bytes, pages: list[int] | None, language: str, seconds: int) -> d
     """
     if not language:
         return {}
-    command = [sys.executable, "-m", "anu.ocr", language, json.dumps(pages)]
+    command = [sys.executable, "-m", "anu.services.ocr", language, json.dumps(pages)]
     with ONE_AT_A_TIME:
         process = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            cwd=Path(__file__).parent.parent,
+            cwd=Path(__file__).parents[2],
             env={k: v for k, v in os.environ.items() if not k.endswith("_KEY")},
             # Chats stay quick while a long file is read.
             creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0),

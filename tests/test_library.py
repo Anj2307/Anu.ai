@@ -2,7 +2,7 @@ import sqlite3
 
 from sqlalchemy import select
 
-from anu.db import Conversation, Database, File
+from anu.core.db import Conversation, Database, File
 from tests.conftest import messages, new_chat, say
 from tests.test_files import PNG, upload
 

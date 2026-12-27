@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from anu.db import new_id
+from anu.core.db import new_id
 
 
 def text(limit: int, least: int = 1):

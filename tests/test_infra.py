@@ -8,10 +8,10 @@ from fastapi import HTTPException
 from langchain_core.messages import AIMessageChunk
 from openai import APIConnectionError
 
-from anu.cache import Cache
-from anu.limits import Gate, Overloaded, rate_limit
-from anu.llm import LLM, LLMError
-from anu.tools import ToolError, calculate
+from anu.agent.llm import LLM, LLMError
+from anu.agent.tools import ToolError, calculate
+from anu.core.cache import Cache
+from anu.core.limits import Gate, Overloaded, rate_limit
 
 
 @pytest.mark.parametrize("redis", [False, True])
@@ -89,7 +89,7 @@ async def test_failing_or_empty_model_falls_back():
 
 
 async def test_dropped_connection_is_tried_again(monkeypatch):
-    monkeypatch.setattr("anu.llm.RECONNECT", (0, 0))
+    monkeypatch.setattr("anu.agent.llm.RECONNECT", (0, 0))
     drop = APIConnectionError(request=httpx.Request("POST", "http://x"))
 
     class Flaky(Model):

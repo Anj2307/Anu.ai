@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from anu.db import new_id
+from anu.core.db import new_id
 
 
 class ArtifactArgs(BaseModel):
