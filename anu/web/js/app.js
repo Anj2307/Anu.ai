@@ -1371,7 +1371,7 @@ const openSettings = guard(async (tab) => {
       fillModels();
     })],
     Usage: [usagePanel({ el, api })],
-    Security: [safety, account],
+    Security: [safety, ...(state.me.admin ? [el("section", {}, el("h3", {}, "Admin"), el("a", { class: "secondary", href: "/admin" }, "Open the admin page"))] : []), account],
   };
   const body = el("div", { class: "settings-page" });
   const tabs = Object.keys(pages).map((name) => el("button", { type: "button", role: "tab", onclick: () => show(name) }, name));

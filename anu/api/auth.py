@@ -9,6 +9,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from anu.agent.styles import STYLES
+from anu.api.admin import is_admin
 from anu.api.deps import COOKIE, Me, Svc, client_ip, router
 from anu.core.db import Audit, File, Session, User, now
 from anu.core.limits import rate_limit
@@ -131,6 +132,7 @@ async def logout(request: Request, response: Response, svc: Svc):
 async def me(user: Me, svc: Svc):
     return {
         "email": user.email,
+        "admin": await is_admin(svc, user),
         "name": user.name,
         "instructions": user.instructions,
         "style": user.style or "",

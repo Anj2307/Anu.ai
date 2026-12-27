@@ -20,6 +20,7 @@ from anu.commerce.catalog import seed
 from anu.commerce.mcp_hub import McpHub
 from anu.commerce.orders import Commerce
 from anu.config import Settings, get_settings
+from anu.core import logbook
 from anu.core.cache import Cache
 from anu.core.db import Database, Session, now
 from anu.core.limits import Gate
@@ -81,6 +82,7 @@ def build_services(settings: Settings, llm=None) -> Services:
 def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=logging.INFO)
+    logbook.install()
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     logging.getLogger("fontTools").setLevel(logging.WARNING)  # PDF export
@@ -119,5 +121,9 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     @app.get("/share/{_id}")
     async def page(_id: str = ""):
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/admin")
+    async def admin_page():  # the data behind it is for the owner only
+        return FileResponse(WEB / "admin.html", headers={"Cache-Control": "no-cache"})
 
     return app

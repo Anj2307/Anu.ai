@@ -1,0 +1,22 @@
+body.admin { overflow: auto; height: auto; min-height: 100dvh; }
+.admin header { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.admin h1 { font-size: 20px; margin: 0; flex: 1; }
+.admin header span { color: var(--soft); font-size: 13px; }
+.admin header a { color: var(--brand); font-weight: 600; }
+.admin main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 18px; grid-template-columns: repeat(12, 1fr); }
+.admin .wide, .admin .half { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); padding: 16px 18px; }
+.admin .wide, .admin .tiles { grid-column: 1 / -1; }
+.admin .half { grid-column: span 6; }
+.admin h2 { font-size: 15px; margin: 0 0 12px; }
+.admin table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.admin th { text-align: left; color: var(--soft); font-weight: 600; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+.admin td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
+.admin .scroll { overflow: auto; max-height: 340px; }
+.admin .bars { grid-template-columns: repeat(14, 1fr); }
+.admin .pill { display: inline-block; margin: 0 6px 6px 0; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--line); font-size: 13px; }
+.admin .pill.on { color: var(--good); border-color: currentColor; }
+.admin .pill.off { color: var(--soft); }
+.admin .bad { color: var(--danger); }
+@media (max-width: 760px) { .admin .half { grid-column: 1 / -1; } .admin .bars small { font-size: 9px; } .admin main { padding: 14px; } }
+.admin .tiles { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 760px) { .admin .tiles { grid-template-columns: repeat(2, 1fr); } .admin .tile b { font-size: 19px; } }
