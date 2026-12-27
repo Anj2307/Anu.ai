@@ -18,7 +18,11 @@ class ArtifactArgs(BaseModel):
         max_length=100_000,
         description="The whole content. Markdown for a document. Markdown tables, one "
         "per sheet, each under a heading, for a spreadsheet. One self-contained file "
-        "for html, with no outside links or libraries. Plain source for code.",
+        "for html, with no outside links or libraries. Plain source for code. Make it "
+        "look finished: for a document, a # title, short sections with ## headings, "
+        "tables for comparisons and **bold** for key facts. For html, inline CSS with "
+        "a calm colour palette, a readable font stack, generous spacing, rounded "
+        "cards and a layout that fits a phone.",
     )
     language: str = Field("", max_length=20, description="For code, such as python")
 
