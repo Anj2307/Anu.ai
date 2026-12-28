@@ -29,6 +29,17 @@ class Settings(BaseSettings):
     anu_secret_key: str = ""  # encrypts users' keys; empty makes data/secret.key
     anu_admin_emails: str = ""  # who sees /admin; empty means the first account
 
+    # Signing in with Google, and mail for forgotten passwords. See .env.example.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587  # 465 for TLS from the start, otherwise STARTTLS
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""
+    # Where people reach Anu. Google returns them here and reset links use it.
+    anu_public_url: str = "http://localhost:8000"
+
     # LangSmith records every step of a reply. On when the key is set.
     langsmith_api_key: str = ""
     langsmith_project: str = "anu"

@@ -70,6 +70,7 @@ class User(Base):
     instructions: Mapped[str] = mapped_column(default="")
     style: Mapped[str | None] = mapped_column(String(20))  # a key of styles.STYLES
     auto_memory: Mapped[bool | None]  # None means on
+    google_sub: Mapped[str | None] = mapped_column(String(255), index=True)
     autopay: Mapped[bool] = mapped_column(default=False)
     limit_per_order: Mapped[int] = mapped_column(default=0)
     limit_per_day: Mapped[int] = mapped_column(default=0)
@@ -78,6 +79,13 @@ class User(Base):
 
 class Session(Base):
     __tablename__ = "sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = fk("users.id")
+    expires_at: Mapped[float]
+
+
+class PasswordReset(Base):
+    __tablename__ = "password_resets"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = fk("users.id")
     expires_at: Mapped[float]

@@ -10,6 +10,7 @@ from anu.api import (  # noqa: F401  (registers the routes)
     keys,
     memory,
     sharing,
+    signin,
     tasks,
 )
 from anu.api.deps import router

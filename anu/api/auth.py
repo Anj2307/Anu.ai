@@ -15,11 +15,14 @@ from anu.core.db import Audit, File, Session, User, now
 from anu.core.limits import rate_limit
 from anu.core.security import hash_password, hash_token, new_token, verify_password
 from anu.services import providers
+from anu.services.signin import google_ready
 
 SHOWN = (
     "signed_in",
     "sign_in_failed",
     "password_changed",
+    "password_reset",
+    "google_connected",
     "others_signed_out",
     "flight_booked",
     "key_added",
@@ -137,6 +140,9 @@ async def me(user: Me, svc: Svc):
         "instructions": user.instructions,
         "style": user.style or "",
         "auto_memory": user.auto_memory is not False,
+        "has_password": bool(user.password_hash),
+        "google": bool(user.google_sub),
+        "google_ready": google_ready(svc.settings),
         "models": svc.settings.models,
         "own_models": await providers.chosen_models(svc.db, user.id),
         "web_search": bool(svc.settings.tavily_api_key or svc.settings.serpapi_api_key),
@@ -167,19 +173,34 @@ async def update_me(body: Profile, user: Me, svc: Svc):
 
 
 class PasswordChange(BaseModel):
-    current: str = Field(max_length=200)
+    current: str = Field("", max_length=200)
     new: str = Field(max_length=200)
 
 
-async def confirm_password(svc, user: User, password: str):
+FRESH_SECONDS = 600
+
+
+async def confirm_password(svc, user: User, password: str, request: Request):
+    """Before anything that cannot be undone: is this really the account's owner?"""
     await rate_limit(svc.cache, "password", user.id, 10, 600)
-    if not await verify_password(password, user.password_hash):
-        raise HTTPException(403, "The current password is wrong.")
+    if user.password_hash:
+        if not await verify_password(password, user.password_hash):
+            raise HTTPException(403, "The current password is wrong.")
+        return
+    # A Google account has no password, so it must have just signed in.
+    token = hash_token(request.cookies.get(COOKIE, ""))
+    async with svc.db.read() as s:
+        session = await s.get(Session, token)
+    started = session.expires_at - svc.settings.session_days * 86400 if session else 0
+    if now() - started > FRESH_SECONDS:
+        raise HTTPException(403, "Sign out, sign in with Google again, then retry.")
 
 
 @router.post("/me/password")
-async def change_password(body: PasswordChange, response: Response, user: Me, svc: Svc):
-    await confirm_password(svc, user, body.current)
+async def change_password(
+    body: PasswordChange, request: Request, response: Response, user: Me, svc: Svc
+):
+    await confirm_password(svc, user, body.current, request)
     check_new_password(body.new, user.email)
     hashed = await hash_password(body.new)
     async with svc.db.write() as s:
@@ -228,12 +249,14 @@ async def sign_out_others(request: Request, user: Me, svc: Svc):
 
 
 class PasswordOnly(BaseModel):
-    password: str = Field(max_length=200)
+    password: str = Field("", max_length=200)
 
 
 @router.post("/me/delete")
-async def delete_account(body: PasswordOnly, response: Response, user: Me, svc: Svc):
-    await confirm_password(svc, user, body.password)
+async def delete_account(
+    body: PasswordOnly, request: Request, response: Response, user: Me, svc: Svc
+):
+    await confirm_password(svc, user, body.password, request)
     async with svc.db.write() as s:
         files = list(await s.scalars(select(File.id).where(File.user_id == user.id)))
         await s.execute(delete(User).where(User.id == user.id))

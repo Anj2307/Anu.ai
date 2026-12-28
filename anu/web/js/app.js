@@ -1328,21 +1328,25 @@ const openSettings = guard(async (tab) => {
       el("button", { class: "secondary", onclick: again(async () => { await api("PATCH", `chats/${c.id}`, { archived: false }); loadChats(); }) }, "Restore"))))
       : el("p", { class: "muted" }, "None."));
 
+  const own = state.me.has_password;
   const password = el("form", { class: "list", onsubmit: guard(async (event) => {
     event.preventDefault();
     await api("POST", "me/password", Object.fromEntries(new FormData(event.target)));
     event.target.reset();
-    toast("Password changed. Other devices are signed out.");
-  }) }, field("Current password", "current", input("", "password")), field("New password", "new", input("", "password")),
-  el("div", { class: "row" }, el("button", { class: "secondary" }, "Change password")));
+    await loadMe();
+    toast("Password saved. Other devices are signed out.");
+  }) }, own ? field("Current password", "current", input("", "password")) : "", field("New password", "new", input("", "password")),
+  el("div", { class: "row" }, el("button", { class: "secondary" }, own ? "Change password" : "Set a password")));
+  const google = state.me.google ? el("p", { class: "muted" }, "Google sign-in is connected.")
+    : state.me.google_ready ? el("div", { class: "row" }, el("a", { class: "secondary", href: "/api/auth/google?connect=true" }, "Connect Google")) : "";
 
-  const happened = { signed_in: "Signed in", sign_in_failed: "Wrong password tried", password_changed: "Password changed", others_signed_out: "Signed out other devices", flight_booked: "Test flight booked", key_added: "Model key added", key_removed: "Model key removed" };
+  const happened = { signed_in: "Signed in", sign_in_failed: "Wrong password tried", password_changed: "Password changed", password_reset: "Password reset by link", google_connected: "Google connected", others_signed_out: "Signed out other devices", flight_booked: "Test flight booked", key_added: "Model key added", key_removed: "Model key removed" };
   const safety = el("section", {}, el("h3", {}, "Security"),
     el("p", { class: "muted" }, `Signed in on ${protection.devices} device${protection.devices === 1 ? "" : "s"}.`),
     el("div", { class: "list" }, protection.events.map((e) => el("div", {}, el("span", {}, happened[e.action] || e.action), el("span", { class: "muted" }, `${when(e.at)}${e.ip ? ` from ${e.ip}` : ""}`)))),
     protection.devices > 1 ? el("div", {}, el("button", { class: "secondary", onclick: again(() => api("POST", "me/sign-out-others")) }, "Sign out other devices")) : null);
 
-  const account = el("section", {}, el("h3", {}, "Account"), el("p", { class: "muted" }, state.me.email), password,
+  const account = el("section", {}, el("h3", {}, "Account"), el("p", { class: "muted" }, state.me.email), google, password,
     el("div", { class: "row" },
       el("button", { class: "secondary danger", onclick: deleteAccount }, "Delete account"),
       el("button", { class: "secondary", onclick: guard(async () => { await api("POST", "logout"); location.href = "/"; }) }, "Sign out")));
@@ -1467,8 +1471,9 @@ async function announceMemory() {
 }
 
 function deleteAccount() {
+  const own = state.me.has_password;
   const input = el("input", { type: "password", "aria-label": "Password", placeholder: "Your password", autocomplete: "current-password" });
-  openDialog("Delete account?", el("p", {}, "All chats, files and memories will be gone for good. Enter your password to go on."), input,
+  openDialog("Delete account?", el("p", {}, `All chats, files and memories will be gone for good.${own ? " Enter your password to go on." : ""}`), own ? input : "",
     el("div", { class: "row" }, el("button", { class: "secondary", onclick: closeDialog }, "Cancel"),
       el("button", { class: "secondary danger", onclick: guard(async () => {
         await api("POST", "me/delete", { password: input.value });
@@ -1516,7 +1521,26 @@ function setupMic() {
 
 // ---- sign in ----
 
-let signingUp = false;
+// One form with four faces: sign in, create an account, forgotten and new password.
+const AUTH = {
+  in: { title: "Sign in to Anu", button: "Sign in", switch: "Create a new account", show: ["email", "password"], path: "login" },
+  up: { title: "Create your Anu account", button: "Create account", switch: "I already have an account", show: ["name", "email", "password"], path: "signup" },
+  forgot: { title: "Forgot your password?", button: "Send a reset link", switch: "Back to sign in", show: ["email"], path: "password/forgot" },
+  reset: { title: "Choose a new password", button: "Save password", switch: "Back to sign in", show: ["new"], path: "password/reset" },
+};
+const RETURNED = {
+  "signin=cancelled": "Google sign-in was cancelled.",
+  "signin=failed": "Google sign-in did not work. Please try again.",
+  "signin=exists": "This email already has an account. Sign in with its password, then connect Google in Settings.",
+  "signin=closed": "New accounts are closed.",
+  "google=connected": "Google is connected. You can sign in with it now.",
+  "google=address": "Open Anu at its main address, usually http://localhost:8000, and connect Google there.",
+  "google=mismatch": "Pick the Google account with the same email as your Anu account.",
+};
+let authMode = "in";
+let resetToken = "";
+let authOptions = {};
+
 function showAuth() {
   state.me = null;
   $("app").hidden = true;
@@ -1524,23 +1548,58 @@ function showAuth() {
   if ($("dialog").open) closeDialog();
 }
 
+function authFace(mode, note = "") {
+  authMode = mode;
+  const face = AUTH[mode];
+  $("auth-title").textContent = face.title;
+  $("auth-submit").textContent = face.button;
+  $("auth-switch").textContent = face.switch;
+  for (const label of $("auth-form").querySelectorAll("label")) {
+    const input = label.querySelector("input");
+    label.hidden = !face.show.includes(input.name);
+    input.disabled = label.hidden; // hidden fields must not block or be sent
+  }
+  $("auth-form").password.autocomplete = mode === "up" ? "new-password" : "current-password";
+  $("auth-forgot").hidden = mode !== "in" || !authOptions.reset;
+  $("auth-google").hidden = !authOptions.google || !["in", "up"].includes(mode);
+  $("auth-switch").hidden = mode === "in" && authOptions.signup === false;
+  $("auth-error").textContent = "";
+  $("auth-note").textContent = note;
+}
+
 function setupAuth() {
-  $("auth-switch").addEventListener("click", () => {
-    signingUp = !signingUp;
-    $("auth-title").textContent = signingUp ? "Create your Anu account" : "Sign in to Anu";
-    $("auth-submit").textContent = signingUp ? "Create account" : "Sign in";
-    $("auth-switch").textContent = signingUp ? "I already have an account" : "Create a new account";
-    $("auth-name").hidden = !signingUp;
-    $("auth-form").password.autocomplete = signingUp ? "new-password" : "current-password";
-    $("auth-error").textContent = "";
-  });
+  // A reset link pasted into a tab that is already open changes only the hash.
+  addEventListener("hashchange", () => { if (location.hash.startsWith("#reset=")) location.reload(); });
+  // What a reset link or Google brought back. Taken off the address bar at once.
+  const came = location.hash.slice(1);
+  if (came) history.replaceState(null, "", location.pathname);
+  if (came.startsWith("reset=")) resetToken = came.slice(6);
+  authFace(resetToken ? "reset" : "in");
+  api("GET", "auth/options").then((found) => {
+    authOptions = found;
+    authFace(authMode);
+    if (RETURNED[came] && !state.me) $("auth-error").textContent = RETURNED[came];
+  }).catch(() => {});
+
+  $("auth-switch").addEventListener("click", () => authFace(authMode === "in" ? "up" : "in"));
+  $("auth-forgot").addEventListener("click", () => authFace("forgot"));
   $("auth-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     $("auth-submit").disabled = true;
+    const mode = authMode;
+    const data = Object.fromEntries(new FormData(event.target));
+    if (mode === "reset") data.token = resetToken;
+    if (mode === "forgot") data.email = data.email.trim();
     try {
-      await api("POST", signingUp ? "signup" : "login", Object.fromEntries(new FormData(event.target)));
+      await api("POST", AUTH[mode].path, data);
       event.target.reset();
-      await start();
+      if (mode === "forgot") {
+        authFace("in", authOptions.reset === "mail" ? "If that account exists, a reset link is on its way to its mail."
+          : "If that account exists, its reset link is now shown in the window where Anu is running.");
+      } else {
+        resetToken = "";
+        await start();
+      }
     } catch (error) {
       $("auth-error").textContent = error.message;
     }
@@ -1633,6 +1692,7 @@ function setup() {
   applyTheme();
   const [, kind, id] = location.pathname.split("/");
   if (kind === "share") return showShared(id);
+  const came = location.hash;
   setupAuth();
   setupMic();
   setupVoice();
@@ -1713,7 +1773,9 @@ function setup() {
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "o") { event.preventDefault(); newChat(); }
     if ((event.ctrlKey || event.metaKey) && event.key === "k") { event.preventDefault(); toggleSidebar(true); $("search").focus(); }
   });
-  start().catch((error) => { showAuth(); if (error.status !== 401) $("auth-error").textContent = error.message; });
+  if (resetToken) return showAuth();
+  start().then(() => { if (came.startsWith("#google=")) toast(RETURNED[came.slice(1)]); })
+    .catch((error) => { showAuth(); if (error.status !== 401) $("auth-error").textContent = error.message; });
 }
 
 setup();

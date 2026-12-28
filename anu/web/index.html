@@ -25,8 +25,13 @@
         <input name="email" type="email" autocomplete="email" required></label>
       <label>Password
         <input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
+      <label hidden>New password
+        <input name="new" type="password" autocomplete="new-password" required minlength="8" disabled></label>
+      <p id="auth-note" class="muted" role="status"></p>
       <p id="auth-error" class="error" role="alert"></p>
       <button class="primary" id="auth-submit">Sign in</button>
+      <a class="secondary" id="auth-google" href="/api/auth/google" hidden>Continue with Google</a>
+      <button type="button" class="link" id="auth-forgot" hidden>Forgot password?</button>
       <button type="button" class="link" id="auth-switch">Create a new account</button>
     </form>
   </main>

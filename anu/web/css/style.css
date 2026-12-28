@@ -447,3 +447,7 @@ dialog.wide .dlg { height: 100%; grid-template-rows: auto 1fr; }
 .provider-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
 .provider-head .connected { color: var(--good); font-size: 13px; }
 .provider .inline select, .provider .inline input { flex: 1; min-width: 0; }
+
+.auth-card a.secondary { text-align: center; text-decoration: none; color: var(--ink); border-radius: 12px; }
+.auth-card p:empty { display: none; }
+a.secondary { text-decoration: none; color: inherit; border-radius: 10px; display: inline-block; }
