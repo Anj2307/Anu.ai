@@ -33,13 +33,17 @@ def settled(text: str) -> str:
 
 
 NEXT = "<next>"
-FOLLOW_UP = re.compile(r"\s*<next>[ \t]*([^\n]{0,200}?)[ \t]*(?:</next>)?\s*$")
+# Models also close it with another <next>, or not at all.
+FOLLOW_UP = re.compile(r"\s*<next>[ \t]*([^\n]{0,200}?)[ \t]*(?:<[/\\]?next>?)?\s*$")
+ANUS_LINE = re.compile(r"\bcan i (help|assist)|\bmay i help", re.I)
 
 
 def split_next(text: str, arriving: bool = False) -> tuple[str, str]:
     """The reply without its last line, and the follow-up that line suggests."""
     if found := FOLLOW_UP.search(text):
-        return text[: found.start()], no_dashes(found[1]).strip(" \"'")[:120]
+        idea = no_dashes(found[1]).strip(" \"'")[:120]
+        # Sometimes a model writes what it would say itself.
+        return text[: found.start()], "" if ANUS_LINE.search(idea) else idea
     if arriving:  # holds back a tag that is only half there
         for size in range(len(NEXT) - 1, 0, -1):
             if text.endswith(NEXT[:size]):

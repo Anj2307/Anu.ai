@@ -146,6 +146,27 @@ async def plan_make(state: State, ctx: RunContext) -> AIMessage:
     return AIMessage("", tool_calls=[{"id": new_id(), "name": tool.name, "args": args}])
 
 
+REMINDER = (
+    "\n\n[Reply to the above. Then add one last line, <next>what I am likely to ask "
+    "you after that, in my words</next>, unless you asked me something.]"
+)
+
+
+def reminded(messages: list) -> list:
+    """Weak models forget the rule about the follow-up unless it comes late."""
+    out = list(messages)
+    for i in range(len(out) - 1, -1, -1):
+        if out[i].type == "human":
+            content = out[i].content
+            if isinstance(content, str):
+                content += REMINDER
+            else:
+                content = [*content, {"type": "text", "text": REMINDER}]
+            out[i] = out[i].model_copy(update={"content": content})
+            break
+    return out
+
+
 async def call_model(state: State, runtime: Runtime[RunContext]):
     ctx = runtime.context
     ctx.emit({"type": "status", "text": "Thinking"})
@@ -176,7 +197,10 @@ async def call_model(state: State, runtime: Runtime[RunContext]):
             ctx.emit({"type": "token", "text": new})
             sent = len(ready)
 
-    async for chunk in ask(state["messages"], specs, ctx):
+    sent_messages = state["messages"]
+    if not ctx.background:
+        sent_messages = reminded(sent_messages)
+    async for chunk in ask(sent_messages, specs, ctx):
         whole = chunk if whole is None else whole + chunk
         if text := text_of(chunk):
             if not answering:
