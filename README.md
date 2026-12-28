@@ -41,6 +41,8 @@ uvicorn --factory anu.app:create_app --port 8000
 - Real pictures from the web when something is easier to understand when seen
 - A line under each reply saying where it came from: web search, your files, live data or
   the model's own knowledge
+- Privacy shield: phone numbers, emails, card, Aadhaar and PAN numbers and keys are swapped
+  for stand-ins before your text goes to a model, and put back in the reply
 - A likely next question in the message box: press Tab to use it
 - Several models with automatic fallback, and your own OpenAI, Anthropic, Gemini or
   OpenRouter key
@@ -145,6 +147,8 @@ before you switch it on for other people.
 - Strict content policy, cross-site requests refused, rate limits and size limits.
 - Text from web pages and documents is treated as information, and limits what Anu may
   then do by itself.
+- The privacy shield (`core/privacy.py`) covers all text sent to models. It does not cover
+  pictures or what a tool sends on, such as a web search. Each user can switch it off.
 - LangSmith traces have keys, card, Aadhaar and PAN numbers, emails and phone numbers
   masked. `LANGSMITH_HIDE_CONTENT=true` leaves all text out.
 

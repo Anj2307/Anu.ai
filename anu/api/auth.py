@@ -140,6 +140,7 @@ async def me(user: Me, svc: Svc):
         "instructions": user.instructions,
         "style": user.style or "",
         "auto_memory": user.auto_memory is not False,
+        "shield": user.shield is not False,
         "has_password": bool(user.password_hash),
         "google": bool(user.google_sub),
         "google_ready": google_ready(svc.settings),
@@ -161,6 +162,7 @@ class Profile(BaseModel):
     instructions: str | None = Field(None, max_length=3000)
     style: Literal["", *STYLES] | None = None
     auto_memory: bool | None = None
+    shield: bool | None = None
 
 
 @router.patch("/me")

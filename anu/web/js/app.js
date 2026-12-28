@@ -39,6 +39,7 @@ const PATHS = {
   folder: "M3 6h7l2 2h9v11H3z",
   branch: "M7 4v16M7 14c8 0 10-3 10-8M14 8l3-3 3 3",
   file: "M7 3h7l4 4v14H7zM14 3v4h4",
+  shield: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4",
   learn: "M3 9l9-4 9 4-9 4zM7 11v5c3 2 7 2 10 0v-5M21 9v6",
   quiz: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.8-1.1 1.8M12 16.5h.01",
   cards: "M8 8h12v12H8zM5 16H4V4h12v1",
@@ -316,7 +317,9 @@ function assistantMessage(m, last) {
   if (!m.id) return node;
   if (m.content && m.sources) {
     node.append(el("p", { class: "from muted" }, m.sources.length ? `From: ${m.sources.join(", ")}`
-      : "From: the model's own knowledge and this chat"));
+      : "From: the model's own knowledge and this chat",
+    m.hidden?.length ? el("span", { class: "shielded", title: "The model got stand-ins instead. Change this in Settings > Security." },
+      icon("shield"), `Hidden from the model: ${m.hidden.join(", ")}`) : null));
   }
   const rate = (value) => guard(async () => {
     const next = m.feedback === value ? 0 : value;
@@ -1363,6 +1366,16 @@ const openSettings = guard(async (tab) => {
     el("div", { class: "list" }, protection.events.map((e) => el("div", {}, el("span", {}, happened[e.action] || e.action), el("span", { class: "muted" }, `${when(e.at)}${e.ip ? ` from ${e.ip}` : ""}`)))),
     protection.devices > 1 ? el("div", {}, el("button", { class: "secondary", onclick: again(() => api("POST", "me/sign-out-others")) }, "Sign out other devices")) : null);
 
+  const shield = el("input", { type: "checkbox" });
+  shield.checked = state.me.shield;
+  shield.addEventListener("change", guard(async () => {
+    await api("PATCH", "me", { shield: shield.checked });
+    await loadMe();
+  }));
+  const privacy = el("section", {}, el("h3", {}, "Privacy shield"),
+    el("label", { class: "check" }, shield, "Hide private details from the model"),
+    el("p", { class: "muted" }, "Phone numbers, emails, card, Aadhaar and PAN numbers and keys are swapped for stand-ins before your text goes to the model, and put back in the reply. Pictures and web searches are not covered."));
+
   const account = el("section", {}, el("h3", {}, "Account"), el("p", { class: "muted" }, state.me.email), google, password,
     el("div", { class: "row" },
       el("button", { class: "secondary danger", onclick: deleteAccount }, "Delete account"),
@@ -1392,7 +1405,7 @@ const openSettings = guard(async (tab) => {
       fillModels();
     })],
     Usage: [usagePanel({ el, api })],
-    Security: [safety, ...(state.me.admin ? [el("section", {}, el("h3", {}, "Admin"), el("a", { class: "secondary", href: "/admin" }, "Open the admin page"))] : []), account],
+    Security: [privacy, safety, ...(state.me.admin ? [el("section", {}, el("h3", {}, "Admin"), el("a", { class: "secondary", href: "/admin" }, "Open the admin page"))] : []), account],
   };
   const body = el("div", { class: "settings-page" });
   const tabs = Object.keys(pages).map((name) => el("button", { type: "button", role: "tab", onclick: () => show(name) }, name));

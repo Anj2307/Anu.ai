@@ -24,6 +24,7 @@ from anu.agent.plain import no_dashes
 from anu.agent.tools import RunContext
 from anu.core.db import Conversation, File, Message, Project, User, new_id, now
 from anu.core.limits import Overloaded
+from anu.core.privacy import SHIELD, Shield
 from anu.services import live, providers, study, usage
 
 log = logging.getLogger(__name__)
@@ -210,6 +211,9 @@ class Runs:
         usage.PURPOSE.set("task" if background else "reply")
         providers.KEYS.set(await providers.keys_of(self.services, run.user_id))
         providers.CHOSEN.set(providers.usable(model))
+        async with self.db.read() as s:
+            user = await s.get(User, run.user_id)
+        SHIELD.set(Shield() if user and user.shield is not False else None)
         told = set()
 
         def notice(text: str):
@@ -416,6 +420,7 @@ class Runs:
                     "trail": ctx.trail if ctx else [],
                     "sources": sources(ctx) if ctx else [],
                     "next": ctx.suggestion if ctx else "",
+                    "hidden": shield.summary() if (shield := SHIELD.get()) else [],
                     "seconds": round(ctx.seconds, 1) if ctx else 0,
                     "error": run.error,
                     "stopped": run.stopping,
@@ -560,6 +565,7 @@ def message_dict(m: Message) -> dict:
         # Missing on older replies, which therefore get no label.
         "sources": m.meta.get("sources"),
         "next": m.meta.get("next", ""),
+        "hidden": m.meta.get("hidden", []),
         "error": m.meta.get("error", ""),
         "stopped": m.meta.get("stopped", False),
         "task": m.meta.get("task", False),

@@ -22,11 +22,15 @@ AADHAAR = re.compile(r"(?<![\w.])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\w.])")
 PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 
 
-def _card(found: re.Match) -> str:
-    """Only numbers that pass the check every payment card passes (Luhn)."""
-    digits = [int(c) for c in found[0] if c.isdigit()][::-1]
+def is_card(number: str) -> bool:
+    """Whether it passes the check every payment card number passes (Luhn)."""
+    digits = [int(c) for c in number if c.isdigit()][::-1]
     total = sum(digits[::2]) + sum(sum(divmod(d * 2, 10)) for d in digits[1::2])
-    return "[card]" if total % 10 == 0 else found[0]
+    return total % 10 == 0
+
+
+def _card(found: re.Match) -> str:
+    return "[card]" if is_card(found[0]) else found[0]
 
 
 def mask(text: str) -> str:

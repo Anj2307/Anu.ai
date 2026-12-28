@@ -8,6 +8,7 @@ from langchain_core.messages import SystemMessage
 from langchain_openai import ChatOpenAI
 from openai import APIConnectionError, APITimeoutError
 
+from anu.core.privacy import SHIELD, Restorer
 from anu.services import providers
 
 log = logging.getLogger(__name__)
@@ -120,10 +121,15 @@ class LLM:
 
     async def stream(self, messages, tools=None, model=None, vision=False):
         """Yield message chunks. Switches model only before anything was shown."""
+        restorer = None
+        if shield := SHIELD.get():
+            messages, restorer = shield.hide_messages(messages), Restorer(shield)
         for wait in (*RECONNECT, None):
             try:
                 async for chunk in self._try_models(messages, tools, model, vision):
-                    yield chunk
+                    yield restorer.chunk(chunk) if restorer else chunk
+                if restorer and (rest := restorer.rest()):
+                    yield rest
                 return
             except Offline:
                 if wait is None:
