@@ -454,3 +454,13 @@ a.secondary { text-decoration: none; color: inherit; border-radius: 10px; displa
 .from { font-size: 12px; margin-top: 6px; }
 .shielded { display: inline-flex; align-items: center; gap: 5px; margin-left: 12px; color: var(--good); }
 .shielded svg { width: 14px; height: 14px; }
+.opinion { margin-top: 10px; padding: 12px 16px; border: 1px solid var(--line); border-left: 4px solid var(--soft); border-radius: 12px; background: var(--raised); font-size: 14px; }
+.opinion b { display: flex; align-items: center; gap: 7px; }
+.opinion b svg { width: 17px; height: 17px; }
+.opinion ul { margin: 6px 0; padding-left: 20px; }
+.opinion.right { border-left-color: var(--good); }
+.opinion.right b { color: var(--good); }
+.opinion.wrong { border-left-color: var(--danger); }
+.opinion.wrong b { color: var(--danger); }
+.busy svg { animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }

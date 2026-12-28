@@ -155,7 +155,7 @@ class LLM:
                 self._own_client(provider, short) if provider else self._client(name)
             )
             runnable = client.bind_tools(tools) if tools else client
-            started = False
+            started, real = False, ""
             chunks = aiter(runnable.astream(mark_for_caching(name, messages)))
             try:
                 while True:
@@ -168,6 +168,7 @@ class LLM:
                         if not started and own and not provider:
                             self._say_fallback(own, own_error)
                         started = True
+                    real = chunk.response_metadata.get("model_name") or real
                     if usage := getattr(chunk, "usage_metadata", None):
                         read = usage.get("input_token_details", {}).get("cache_read")
                         log.info(
@@ -181,6 +182,8 @@ class LLM:
                     yield chunk
                 if started:
                     self._resting.pop(name, None)
+                    if (used := providers.USED.get()) is not None:
+                        used.append(real or name)
                     return
                 error = LLMError("empty reply")
             except Exception as exc:

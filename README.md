@@ -41,6 +41,7 @@ uvicorn --factory anu.app:create_app --port 8000
 - Real pictures from the web when something is easier to understand when seen
 - A line under each reply saying where it came from: web search, your files, live data or
   the model's own knowledge
+- Second opinion: one button lets a different model check an answer for mistakes
 - Privacy shield: phone numbers, emails, card, Aadhaar and PAN numbers and keys are swapped
   for stand-ins before your text goes to a model, and put back in the reply
 - A likely next question in the message box: press Tab to use it
@@ -72,7 +73,7 @@ anu/
   config.py     settings, read from .env
   api/          HTTP routes, one file per topic: auth, signin, chats, files, keys, admin...
   agent/        the assistant: graph.py (LangGraph loop), llm.py, tools.py, runs.py,
-                memory.py, styles.py, budget.py (which tools a message needs)
+                memory.py, styles.py, check.py (second opinion), budget.py (which tools a message needs)
   services/     files, ocr, search, documents, images, live data, flights, study,
                 providers, usage, signin, worker
   core/         database, cache, rate limits, security, tracing, logbook

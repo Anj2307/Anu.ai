@@ -1,7 +1,7 @@
 // Tokens used today and this week, refreshed while the panel is open.
 
 const number = (n) => n.toLocaleString("en-IN");
-const PURPOSES = { reply: "Replies", task: "Tracking", memory: "Saving to memory", title: "Chat titles", summary: "Summaries" };
+const PURPOSES = { reply: "Replies", task: "Tracking", memory: "Saving to memory", title: "Chat titles", summary: "Summaries", check: "Second opinions" };
 
 export function usagePanel({ el, api }) {
   const box = el("section", { class: "usage" }, el("p", { class: "muted" }, "Loading..."));

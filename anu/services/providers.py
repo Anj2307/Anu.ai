@@ -79,6 +79,8 @@ KEYS: ContextVar[dict] = ContextVar("provider_keys", default={})
 CHOSEN: ContextVar[str] = ContextVar("chosen_model", default="")
 # Where to tell the user that Anu's own model had to answer instead of theirs.
 NOTICE: ContextVar = ContextVar("model_notice", default=None)
+# A list that collects which models answered, as fallbacks and routers may choose.
+USED: ContextVar[list | None] = ContextVar("models_used", default=None)
 
 
 def split(model: str) -> tuple[str, str]:

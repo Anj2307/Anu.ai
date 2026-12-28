@@ -1,5 +1,6 @@
 """Chats, replies and ratings."""
 
+import asyncio
 import json
 import re
 from typing import Literal
@@ -10,11 +11,13 @@ from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, exists, or_, select
 
+from anu.agent.check import second_opinion
+from anu.agent.llm import LLMError
 from anu.agent.runs import RunError, message_dict
 from anu.agent.styles import REASONS
 from anu.api.deps import Me, Svc, chat_dict, check_project, own_chat, router
 from anu.core.db import Conversation, File, Message
-from anu.core.limits import rate_limit
+from anu.core.limits import Overloaded, rate_limit
 from anu.services.study import CARDS, as_markdown
 
 
@@ -187,6 +190,41 @@ async def feedback(message_id: str, body: Feedback, user: Me, svc: Svc):
         message.feedback = body.value
         message.meta = {**message.meta, "why": body.why if body.value == -1 else ""}
     return {"ok": True}
+
+
+@router.post("/messages/{message_id}/check")
+async def check_message(message_id: str, user: Me, svc: Svc):
+    """Another model's view of one reply. Kept with the reply."""
+    await rate_limit(svc.cache, "check", user.id, 10)
+    async with svc.db.read() as s:
+        message = await s.get(Message, message_id)
+        if message is None:
+            raise HTTPException(404, "Message not found.")
+        await own_chat(s, user, message.conversation_id)
+        if message.role != "assistant" or not message.content:
+            raise HTTPException(400, "There is no answer to check.")
+        question = await s.scalar(
+            select(Message.content)
+            .where(
+                Message.conversation_id == message.conversation_id,
+                Message.role == "user",
+                Message.seq < message.seq,
+            )
+            .order_by(Message.seq.desc())
+            .limit(1)
+        )
+    try:
+        async with svc.gate.enter(user.id):
+            async with asyncio.timeout(svc.settings.run_timeout_seconds):
+                found = await second_opinion(svc, user, question or "", message)
+    except (LLMError, Overloaded) as exc:
+        raise HTTPException(503, str(exc))
+    except TimeoutError:
+        raise HTTPException(504, "The second model took too long. Please try again.")
+    async with svc.db.write() as s:
+        if message := await s.get(Message, message_id):
+            message.meta = {**message.meta, "check": found}
+    return found
 
 
 @router.get("/chats/{chat_id}/export")

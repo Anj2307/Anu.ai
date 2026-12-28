@@ -214,6 +214,7 @@ class Runs:
         async with self.db.read() as s:
             user = await s.get(User, run.user_id)
         SHIELD.set(Shield() if user and user.shield is not False else None)
+        providers.USED.set([])
         told = set()
 
         def notice(text: str):
@@ -420,6 +421,7 @@ class Runs:
                     "trail": ctx.trail if ctx else [],
                     "sources": sources(ctx) if ctx else [],
                     "next": ctx.suggestion if ctx else "",
+                    "model": (providers.USED.get() or [""])[-1],
                     "hidden": shield.summary() if (shield := SHIELD.get()) else [],
                     "seconds": round(ctx.seconds, 1) if ctx else 0,
                     "error": run.error,
@@ -566,6 +568,7 @@ def message_dict(m: Message) -> dict:
         "sources": m.meta.get("sources"),
         "next": m.meta.get("next", ""),
         "hidden": m.meta.get("hidden", []),
+        "check": m.meta.get("check"),
         "error": m.meta.get("error", ""),
         "stopped": m.meta.get("stopped", False),
         "task": m.meta.get("task", False),

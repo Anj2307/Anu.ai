@@ -39,6 +39,7 @@ const PATHS = {
   folder: "M3 6h7l2 2h9v11H3z",
   branch: "M7 4v16M7 14c8 0 10-3 10-8M14 8l3-3 3 3",
   file: "M7 3h7l4 4v14H7zM14 3v4h4",
+  verify: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5M8 11l2 2 4-4",
   shield: "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4",
   learn: "M3 9l9-4 9 4-9 4zM7 11v5c3 2 7 2 10 0v-5M21 9v6",
   quiz: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.8-1.1 1.8M12 16.5h.01",
@@ -295,6 +296,16 @@ function askWhy(anchor, m) {
   })]));
 }
 
+const VERDICTS = { right: "Looks right", mostly: "Mostly right", wrong: "Found a mistake", unsure: "Could not be sure" };
+
+/** What another model said about a reply. */
+function opinion(check) {
+  return el("aside", { class: `opinion ${check.verdict}`, "aria-label": "Second opinion" },
+    el("b", {}, icon({ right: "check", wrong: "close" }[check.verdict] || "quiz"), VERDICTS[check.verdict]),
+    el("ul", {}, check.points.map((point) => el("li", { dir: "auto" }, point))),
+    el("small", { class: "muted" }, `${check.same ? "Checked again by the same model" : "Checked by another model"}${check.model ? `, ${check.model}` : ""}. It can be wrong too.`));
+}
+
 function assistantMessage(m, last) {
   const node = el("article", { class: "msg" });
   if (m.trail?.length) {
@@ -321,6 +332,20 @@ function assistantMessage(m, last) {
     m.hidden?.length ? el("span", { class: "shielded", title: "The model got stand-ins instead. Change this in Settings > Security." },
       icon("shield"), `Hidden from the model: ${m.hidden.join(", ")}`) : null));
   }
+  if (m.check) node.append(opinion(m.check));
+  const secondOpinion = guard(async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.classList.add("busy");
+    toast("Another model is checking this answer.");
+    try {
+      m.check = await api("POST", `messages/${m.id}/check`);
+      node.replaceWith(assistantMessage(m, last));
+    } finally {
+      button.disabled = false;
+      button.classList.remove("busy");
+    }
+  });
   const rate = (value) => guard(async () => {
     const next = m.feedback === value ? 0 : value;
     await api("POST", `messages/${m.id}/feedback`, { value: next });
@@ -333,6 +358,7 @@ function assistantMessage(m, last) {
     m.content ? iconButton("copy", "Copy", () => copy(m.content)) : null,
     iconButton("good", "Good reply", rate(1), m.feedback === 1 ? "on" : ""),
     iconButton("bad", "Bad reply", rate(-1), m.feedback === -1 ? "on" : ""),
+    m.content ? iconButton("verify", "Second opinion: let another model check this", secondOpinion) : null,
     m.content ? iconButton("save", "Download this reply", (event) => saveMenu(event.currentTarget, m.content)) : null,
     m.content && canSpeak ? iconButton("sound", "Read aloud", () => speak(m.content)) : null,
     iconButton("branch", "Branch from here", guard(async () => {
