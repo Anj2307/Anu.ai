@@ -62,6 +62,8 @@ class RunContext:
     orders: int = 0
     # How the reply came about, in order: {"thought": text} and {"step", "detail"}.
     trail: list = field(default_factory=list)
+    suggestion: str = ""  # what the user may well ask next
+    read_files: bool = False  # passages from the user's files were given
     began: float = field(default_factory=time.monotonic)
     seconds: float = 0  # until the answer itself started
 

@@ -315,6 +315,7 @@ class Runs:
             model=model,
             documents=documents,
         )
+        ctx.read_files = bool(passages) or bool(asked and asked.files)
         if passages or any(m.files for m in history):
             await ctx.taint()
         learned = styles.learned(await self._complaints(user.id))
@@ -413,6 +414,8 @@ class Runs:
                     "cards": ctx.cards if ctx else [],
                     "calls": ctx.calls if ctx else [],
                     "trail": ctx.trail if ctx else [],
+                    "sources": sources(ctx) if ctx else [],
+                    "next": ctx.suggestion if ctx else "",
                     "seconds": round(ctx.seconds, 1) if ctx else 0,
                     "error": run.error,
                     "stopped": run.stopping,
@@ -518,6 +521,29 @@ class Runs:
         await asyncio.gather(*tasks, *self._background, return_exceptions=True)
 
 
+LIVE = (
+    "stock_price weather convert_currency product_prices hotel_prices "
+    "flight_prices search_flights"
+).split()
+SOURCES = {
+    "web_search": "Web search",
+    "read_page": "Web search",
+    "search_documents": "Your files",
+    "show_images": "Web pictures",
+    "calculator": "Calculator",
+    **dict.fromkeys(LIVE, "Live data"),
+}
+
+
+def sources(ctx: RunContext) -> list[str]:
+    """Where a reply's facts came from, read off what was done. Costs no tokens."""
+    found = ["Your files"] if ctx.read_files else []
+    for call in ctx.calls:
+        if not call["result"].startswith("Error:"):
+            found.append(SOURCES.get(call["name"], ""))
+    return list(dict.fromkeys(s for s in found if s))
+
+
 def message_dict(m: Message) -> dict:
     steps = [c["label"] for c in m.meta.get("calls", [])]
     return {
@@ -531,6 +557,9 @@ def message_dict(m: Message) -> dict:
         # Replies from before the trail was kept only have their steps.
         "trail": m.meta.get("trail", [{"step": s, "detail": ""} for s in steps]),
         "seconds": m.meta.get("seconds", 0),
+        # Missing on older replies, which therefore get no label.
+        "sources": m.meta.get("sources"),
+        "next": m.meta.get("next", ""),
         "error": m.meta.get("error", ""),
         "stopped": m.meta.get("stopped", False),
         "task": m.meta.get("task", False),

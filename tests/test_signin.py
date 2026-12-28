@@ -1,4 +1,4 @@
-"""Google sign-in and forgotten passwords."""
+"""Google sign-in, forgotten passwords and the label saying where a reply came from."""
 
 import base64
 import json
@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 
 from anu.core.db import Session, User
 from anu.services import signin
-from tests.conftest import new_client
+from tests.conftest import new_chat, new_client, say
 
 PASSWORD = "blue kettle 42"
 
@@ -187,3 +187,15 @@ def test_only_a_confirmed_google_identity_is_believed():
     ):
         with pytest.raises(ValueError):
             signin.claims(token({**good, **wrong}), "client-1")
+
+
+async def test_replies_say_where_they_came_from(client, llm):
+    chat = await new_chat(client)
+    await say(client, chat, "hi")
+    llm.script = [[("calculator", {"expression": "2+2"})], "Four"]
+    await say(client, chat, "2+2?")
+    messages = (await client.get(f"/api/chats/{chat}")).json()["messages"]
+    assert [m.get("sources") for m in messages if m["role"] == "assistant"] == [
+        [],
+        ["Calculator"],
+    ]

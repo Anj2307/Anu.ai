@@ -32,6 +32,21 @@ def settled(text: str) -> str:
     return no_dashes(text.rstrip(" \t" + DASH))
 
 
+NEXT = "<next>"
+FOLLOW_UP = re.compile(r"\s*<next>[ \t]*([^\n]{0,200}?)[ \t]*(?:</next>)?\s*$")
+
+
+def split_next(text: str, arriving: bool = False) -> tuple[str, str]:
+    """The reply without its last line, and the follow-up that line suggests."""
+    if found := FOLLOW_UP.search(text):
+        return text[: found.start()], no_dashes(found[1]).strip(" \"'")[:120]
+    if arriving:  # holds back a tag that is only half there
+        for size in range(len(NEXT) - 1, 0, -1):
+            if text.endswith(NEXT[:size]):
+                return text[:-size], ""
+    return text, ""
+
+
 def clean_card(value):
     """The words on a quiz, chart or document. Web pages and programs stay as made."""
     if isinstance(value, str):

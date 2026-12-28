@@ -314,6 +314,10 @@ function assistantMessage(m, last) {
   if (m.error) node.append(el("p", { class: "problem" }, m.error));
   if (m.stopped) node.append(el("p", { class: "muted" }, "You stopped this reply."));
   if (!m.id) return node;
+  if (m.content && m.sources) {
+    node.append(el("p", { class: "from muted" }, m.sources.length ? `From: ${m.sources.join(", ")}`
+      : "From: the model's own knowledge and this chat"));
+  }
   const rate = (value) => guard(async () => {
     const next = m.feedback === value ? 0 : value;
     await api("POST", `messages/${m.id}/feedback`, { value: next });
@@ -354,6 +358,7 @@ function drawMessages() {
   $("crumb").hidden = empty || !inside;
   if (inside) $("crumb").replaceChildren(icon("folder"), inside.name);
   $("share").hidden = $("chat-menu").hidden = !state.messages.length;
+  showHint();
   updateSend();
 }
 
@@ -816,6 +821,18 @@ function setMake(make, hint) {
   $("learn").setAttribute("aria-pressed", String(Boolean(maker)));
   $("learn").replaceChildren(icon(maker ? maker[0] : "learn"), el("span", {}, maker ? maker[1] : "Learn"));
   $("input").placeholder = hint || maker?.[2] || (make ? "Describe the image you want" : "Message Anu");
+  if (!make) showHint();
+}
+
+// The follow-up the last reply expects, shown in the empty box. Tab takes it.
+function showHint() {
+  state.hint = "";
+  if (state.make) return;
+  const last = state.messages.at(-1);
+  const busy = state.chat && state.live.has(state.chat.id);
+  // Only where there is likely a keyboard with a Tab key.
+  if (!busy && last?.role === "assistant" && matchMedia("(any-pointer: fine)").matches) state.hint = last.next || "";
+  $("input").placeholder = state.hint ? `${state.hint}   (press Tab)` : "Message Anu";
 }
 
 // How Anu talks. The keys are the same as in anu/agent/styles.py.
@@ -1731,6 +1748,13 @@ function setup() {
     if ($("input").value === "/usage") { $("input").value = ""; openSettings("Usage"); }
   });
   $("input").addEventListener("keydown", (event) => {
+    // Only while the box is empty, so Tab still moves on as usual otherwise.
+    if (event.key === "Tab" && !event.shiftKey && state.hint && !$("input").value) {
+      event.preventDefault();
+      $("input").value = state.hint;
+      resizeInput();
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && innerWidth > 760) {
       event.preventDefault();
       submit();

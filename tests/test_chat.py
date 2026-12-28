@@ -178,3 +178,18 @@ async def test_export(client):
     await say(client, chat, "Export me")
     reply = await client.get(f"/api/chats/{chat}/export")
     assert "**You**\n\nExport me" in reply.text
+
+
+async def test_suggested_follow_up_is_kept_out_of_the_reply(client, llm):
+    chat = await new_chat(client)
+    llm.script = ["Paris is the capital. <next>How many people live there?</next>"]
+    events = await say(client, chat, "Capital of France?")
+    assert "<" not in "".join(e["text"] for e in events if e["type"] == "token")
+    reply = (await client.get(f"/api/chats/{chat}")).json()["messages"][-1]
+    assert reply["content"] == "Paris is the capital."
+    assert reply["next"] == "How many people live there?"
+    # The same word inside an answer about HTML is text like any other.
+    llm.script = ["Use <next> here.\nThen save the file."]
+    await say(client, chat, "and in HTML?")
+    reply = (await client.get(f"/api/chats/{chat}")).json()["messages"][-1]
+    assert "<next>" in reply["content"] and reply["next"] == ""

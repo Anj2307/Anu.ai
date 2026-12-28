@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from anu.agent import budget, styles
 from anu.agent.llm import LLMError, Offline, text_of, thought_of
-from anu.agent.plain import no_dashes, settled
+from anu.agent.plain import no_dashes, settled, split_next
 from anu.agent.tools import RunContext, tools_for
 from anu.commerce.orders import IST
 from anu.core.db import new_id
@@ -182,10 +182,11 @@ async def call_model(state: State, runtime: Runtime[RunContext]):
             if not answering:
                 answering, ctx.seconds = True, time.monotonic() - ctx.began
             raw += text
-            show(settled(raw))
-    show(no_dashes(raw))
+            show(settled(split_next(raw, arriving=True)[0]))
+    answer, ctx.suggestion = split_next(raw)
+    show(no_dashes(answer))
     reply = AIMessage(
-        content=text_of(whole),
+        content=answer,
         tool_calls=[] if final else whole.tool_calls,
         invalid_tool_calls=[] if final else whole.invalid_tool_calls,
     )
@@ -350,6 +351,13 @@ def system_prompt(
         )
     elif ctx.make:
         parts.append(study.instructions(ctx.make))
+    if not ctx.background and not ctx.make:
+        parts.append(
+            "Follow-up: end your answer with a last line <next>...</next> holding what "
+            "this user is most likely to send next, in their words and language, under "
+            "12 words. Anu moves it from the reply into their message box as an offer, "
+            "so never mention it. Leave it out if you asked them a question."
+        )
     if settings.anu_agent_features:
         parts.append(SHOPPING)
     if ctx.background:
