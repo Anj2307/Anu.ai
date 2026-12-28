@@ -5,6 +5,7 @@ import { learnCard } from "./learn.js";
 import { flightsCard } from "./flights.js";
 import { usagePanel } from "./usage.js";
 import { modelsPanel } from "./keys.js";
+import { checkReview, openReview } from "./review.js";
 import { askToNotify, notify, notifying, notifyReply } from "./notify.js";
 
 const $ = (id) => document.getElementById(id);
@@ -240,6 +241,18 @@ function saveMenu(anchor, content) {
     ["save", `Download as ${FORMATS[format]}`, () => exportAs(helpers(), { title, content }, format)]));
 }
 
+const reviewing = () => openReview({ el, api, guard, openDialog, when, refresh: watchReview }).catch((error) => toast(error.message));
+function watchReview() {
+  if (state.me) checkReview({ $, api, notify, open: reviewing, email: state.me.email });
+}
+
+/** Puts flashcards, or the questions someone got wrong, in the daily review. */
+async function keepCards(title, cards) {
+  const { added, already } = await api("POST", "review", { title, cards }).catch((error) => { toast(error.message); throw error; });
+  toast(added ? `${added} card${added === 1 ? "" : "s"} added. Open Daily review to start.` : `${already === 1 ? "It is" : "They are"} already in your daily review.`);
+  watchReview();
+}
+
 // A card someone is using is kept, so a redraw does not undo what they did or typed.
 const inUse = new Map();
 
@@ -255,7 +268,7 @@ function newCard(card) {
   if (card.type === "gallery") return gallery(card);
   if (card.type === "flights") return flightsCard(card, { el, api, toast });
   if (card.type === "artifact") return artifactCard(card, helpers());
-  return STUDY.has(card.type) ? learnCard(card, { el, icon, copy, toast }) : null;
+  return STUDY.has(card.type) ? learnCard(card, { el, icon, copy, toast, keep: keepCards }) : null;
 }
 
 function picture(card) {
@@ -1716,6 +1729,7 @@ async function start() {
   toggleSidebar(innerWidth > 760);
   loadChats();
   watchTasks();
+  watchReview();
   state.memories = null;
   announceMemory(); // notes what is already there
   await loadProjects();
@@ -1819,6 +1833,8 @@ function setup() {
   $("crumb").addEventListener("click", () => openProject(state.chat.project_id));
   $("open-tasks").addEventListener("click", openTasks);
   setInterval(watchTasks, 30000);
+  $("open-review").addEventListener("click", reviewing);
+  setInterval(watchReview, 300000);
   $("share").addEventListener("click", () => shareDialog(state.chat));
   $("chat-menu").addEventListener("click", (event) => chatMenu(event.currentTarget, state.chat));
   $("side-open").addEventListener("click", () => toggleSidebar(true));

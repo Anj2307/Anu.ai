@@ -34,6 +34,8 @@ uvicorn --factory anu.app:create_app --port 8000
 - Reply styles, from professional to blunt or rude, set by a button or by asking in the chat
 - Learning tools: quizzes, flashcards (with Anki export), flowcharts, a matching game and
   a word game, from any topic or from your own notes
+- Daily review: flashcards and quiz mistakes come back after 1, 3, 7, 16 days and so on,
+  just before you would forget them
 - Creating images, free or with a paid OpenRouter model that can also change them
 - Memory: facts you mention about yourself are kept for later chats. See, delete or switch
   this off in Settings. Passwords, card and ID numbers are never kept

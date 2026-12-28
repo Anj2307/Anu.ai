@@ -9,6 +9,7 @@ from anu.api import (  # noqa: F401  (registers the routes)
     flights,
     keys,
     memory,
+    review,
     sharing,
     signin,
     tasks,

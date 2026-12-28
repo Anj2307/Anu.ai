@@ -301,6 +301,20 @@ class FlightOffer(Base):
     updated_at: Mapped[float] = mapped_column(default=now)
 
 
+class ReviewCard(Base):
+    """A flashcard in someone's daily review."""
+
+    __tablename__ = "review_cards"
+    __table_args__ = (Index("ix_review_user_due", "user_id", "due_at"),)
+    id: Mapped[str] = pk()
+    user_id: Mapped[str] = fk("users.id", index=False)
+    deck: Mapped[str]
+    front: Mapped[str]
+    back: Mapped[str]
+    step: Mapped[int] = mapped_column(default=0)  # how often it was known in a row
+    due_at: Mapped[float] = mapped_column(default=now)
+
+
 class Usage(Base):
     """Tokens of one model call."""
 

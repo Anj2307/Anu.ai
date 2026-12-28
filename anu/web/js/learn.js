@@ -38,9 +38,22 @@ const bar = (el, done, all) => el("progress", { max: String(all), value: String(
 const primary = (el, label, onclick) => el("button", { type: "button", class: "primary", "data-next": "", onclick }, label);
 const secondary = (el, label, onclick) => el("button", { type: "button", class: "secondary", onclick }, label);
 
+/** Adds to the daily review, once. */
+const reviewButton = (el, s, keep, title, cards) => el("button", { type: "button", class: "secondary", disabled: s.kept, onclick: async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await keep(title, cards);
+    s.kept = true;
+    button.textContent = "In your daily review";
+  } catch {
+    button.disabled = false;
+  }
+} }, s.kept ? "In your daily review" : "Review daily");
+
 // ---- quiz ----
 
-function quiz(card, body, { el, icon }) {
+function quiz(card, body, { el, icon, keep }) {
   const begin = (list) => ({ list, at: 0, picked: null, wrong: [] });
   screen(card, body, () => begin(card.questions), (s, draw, restart) => {
     const total = s.list.length;
@@ -52,6 +65,7 @@ function quiz(card, body, { el, icon }) {
         s.wrong.length ? el("ul", {}, s.wrong.map((q) => el("li", { dir: "auto" }, q.question, " ", el("b", {}, q.answer)))) : null,
         el("div", { class: "row" },
           secondary(el, "Start again", restart),
+          s.wrong.length ? reviewButton(el, s, keep, card.title, s.wrong.map((q) => ({ front: q.question.slice(0, 300), back: `${q.answer}. ${q.explanation}`.slice(0, 600) }))) : null,
           s.wrong.length ? primary(el, "Practise mistakes", () => { progress.set(card.id, begin(shuffled(s.wrong))); draw(); }) : null),
       ];
     }
@@ -81,7 +95,7 @@ function quiz(card, body, { el, icon }) {
 
 // ---- flashcards ----
 
-function flashcards(card, body, { el, icon }) {
+function flashcards(card, body, { el, icon, keep }) {
   const all = card.cards.length;
   const save = () => {
     // Tab-separated text is what Anki and Quizlet import.
@@ -91,12 +105,13 @@ function flashcards(card, body, { el, icon }) {
   const start = () => ({ queue: shuffled(card.cards), flipped: false, again: 0 });
   screen(card, body, start, (s, draw, restart) => {
     const exportButton = el("button", { type: "button", class: "secondary", title: "A text file that Anki and Quizlet can import", onclick: save }, "Save for Anki");
+    const daily = reviewButton(el, s, keep, card.title, card.cards);
     if (!s.queue.length) {
       return [
         bar(el, all, all),
         el("p", { class: "score", role: "status" }, `All ${all} learned`),
         el("p", { class: "muted" }, s.again ? `You repeated a card ${s.again} ${s.again === 1 ? "time" : "times"}.` : "You knew every card the first time."),
-        el("div", { class: "row" }, exportButton, primary(el, "Go again", restart)),
+        el("div", { class: "row" }, exportButton, daily, primary(el, "Go again", restart)),
       ];
     }
     const [now, ...rest] = s.queue;
@@ -112,7 +127,7 @@ function flashcards(card, body, { el, icon }) {
       el("button", { type: "button", class: `flash ${s.flipped ? "back" : ""}`, "data-next": s.flipped ? undefined : "", onclick: () => { s.flipped = !s.flipped; draw(); } },
         el("span", { dir: "auto", role: "status" }, s.flipped ? now.back : now.front),
         el("small", {}, icon("redo"), s.flipped ? "Show the front" : "Show the answer")),
-      el("div", { class: "row" }, s.flipped ? [secondary(el, "Still learning", () => next(false)), primary(el, "I know it", () => next(true))] : exportButton),
+      el("div", { class: "row" }, s.flipped ? [secondary(el, "Still learning", () => next(false)), primary(el, "I know it", () => next(true))] : [exportButton, daily]),
     ];
   });
 }
