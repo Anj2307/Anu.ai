@@ -23,6 +23,11 @@ SHOWN = (
     "password_changed",
     "password_reset",
     "google_connected",
+    "two_step_on",
+    "two_step_off",
+    "data_downloaded",
+    "suspended",
+    "restored",
     "others_signed_out",
     "flight_booked",
     "key_added",
@@ -37,6 +42,10 @@ class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
     name: str = Field("", max_length=80)
+
+
+class Login(Credentials):
+    code: str = Field("", max_length=20)
 
 
 def clean_email(value: str) -> str:
@@ -112,8 +121,10 @@ async def signup(body: Credentials, request: Request, response: Response, svc: S
 
 
 @router.post("/login")
-async def login(body: Credentials, request: Request, response: Response, svc: Svc):
+async def login(body: Login, request: Request, response: Response, svc: Svc):
     email = body.email.strip().lower()
+    from anu.api.twostep import passes  # it needs this module first
+
     await rate_limit(svc.cache, "login-ip", client_ip(request), 30, 600)
     await rate_limit(svc.cache, "login", hash_token(email), 10, 600)
     async with svc.db.read() as s:
@@ -122,6 +133,12 @@ async def login(body: Credentials, request: Request, response: Response, svc: Sv
         if user:
             await record(svc, user.id, "sign_in_failed", request)
         raise HTTPException(401, "The email or password is wrong.")
+    if user.totp:
+        if not body.code:
+            return {"ok": False, "second_step": True}
+        if not await passes(svc, user, body.code):
+            await record(svc, user.id, "sign_in_failed", request)
+            raise HTTPException(401, "That code is wrong or was already used.")
     await sign_in(svc, response, user.id)
     await record(svc, user.id, "signed_in", request)
     return {"ok": True}
@@ -145,6 +162,8 @@ async def me(user: Me, svc: Svc):
         "instructions": user.instructions,
         "style": user.style or "",
         "auto_memory": user.auto_memory is not False,
+        "two_step": bool(user.totp),
+        "recovery_left": len(user.recovery or []),
         "shield": user.shield is not False,
         "has_password": bool(user.password_hash),
         "google": bool(user.google_sub),

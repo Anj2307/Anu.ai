@@ -27,6 +27,8 @@
         <input name="password" type="password" autocomplete="current-password" required minlength="8"></label>
       <label hidden>New password
         <input name="new" type="password" autocomplete="new-password" required minlength="8" disabled></label>
+      <label hidden>Code from your authenticator app, or a recovery code
+        <input name="code" autocomplete="one-time-code" required maxlength="20" disabled></label>
       <p id="auth-note" class="muted" role="status"></p>
       <p id="auth-error" class="error" role="alert"></p>
       <button class="primary" id="auth-submit">Sign in</button>

@@ -73,6 +73,9 @@ class User(Base):
     shield: Mapped[bool | None]  # hides private details from models; None means on
     plan: Mapped[str | None] = mapped_column(String(40))  # None means the first one
     suspended: Mapped[bool | None]
+    totp: Mapped[str | None]  # the authenticator secret, encrypted; None means off
+    totp_used: Mapped[int | None]  # the last code's time step, so none works twice
+    recovery: Mapped[list | None]  # hashes of the recovery codes that are left
     google_sub: Mapped[str | None] = mapped_column(String(255), index=True)
     autopay: Mapped[bool] = mapped_column(default=False)
     limit_per_order: Mapped[int] = mapped_column(default=0)

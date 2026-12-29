@@ -190,6 +190,8 @@ async def reset(body: Reset, request: Request, response: Response, svc: Svc):
             update(User).where(User.id == user.id).values(password_hash=hashed)
         )
         await s.execute(delete(Session).where(Session.user_id == user.id))
-    await sign_in(svc, response, user.id)
     await record(svc, user.id, "password_reset", request)
+    if user.totp:  # a mailbox alone must not open an account with two steps
+        return {"ok": True, "sign_in": True}
+    await sign_in(svc, response, user.id)
     return {"ok": True}

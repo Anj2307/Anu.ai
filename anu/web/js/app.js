@@ -1399,7 +1399,7 @@ const openSettings = guard(async (tab) => {
   const google = state.me.google ? el("p", { class: "muted" }, "Google sign-in is connected.")
     : state.me.google_ready ? el("div", { class: "row" }, el("a", { class: "secondary", href: "/api/auth/google?connect=true" }, "Connect Google")) : "";
 
-  const happened = { signed_in: "Signed in", sign_in_failed: "Wrong password tried", password_changed: "Password changed", password_reset: "Password reset by link", google_connected: "Google connected", others_signed_out: "Signed out other devices", flight_booked: "Test flight booked", key_added: "Model key added", key_removed: "Model key removed" };
+  const happened = { signed_in: "Signed in", sign_in_failed: "Wrong password tried", password_changed: "Password changed", password_reset: "Password reset by link", google_connected: "Google connected", two_step_on: "Two-step sign-in switched on", two_step_off: "Two-step sign-in switched off", data_downloaded: "Data downloaded", suspended: "Account suspended", restored: "Account restored", others_signed_out: "Signed out other devices", flight_booked: "Test flight booked", key_added: "Model key added", key_removed: "Model key removed" };
   const safety = el("section", {}, el("h3", {}, "Security"),
     el("p", { class: "muted" }, `Signed in on ${protection.devices} device${protection.devices === 1 ? "" : "s"}.`),
     el("div", { class: "list" }, protection.events.map((e) => el("div", {}, el("span", {}, happened[e.action] || e.action), el("span", { class: "muted" }, `${when(e.at)}${e.ip ? ` from ${e.ip}` : ""}`)))),
@@ -1415,9 +1415,16 @@ const openSettings = guard(async (tab) => {
     el("label", { class: "check" }, shield, "Hide private details from the model"),
     el("p", { class: "muted" }, "Phone numbers, emails, card, Aadhaar and PAN numbers and keys are swapped for stand-ins before your text goes to the model, and put back in the reply. Pictures and web searches are not covered."));
 
+  const twoStep = el("section", {}, el("h3", {}, "Two-step sign-in"),
+    el("p", { class: "muted" }, state.me.two_step
+      ? `On. Besides your password, Anu asks for a code from your authenticator app. Recovery codes left: ${state.me.recovery_left}.`
+      : "Off. Add a code from an app such as Google Authenticator, so that a stolen password is not enough. Signing in with Google uses Google's own protection instead."),
+    el("div", { class: "row" }, el("button", { class: "secondary", onclick: () => twoStepDialog(!state.me.two_step) }, state.me.two_step ? "Switch off" : "Switch on")));
+
   const account = el("section", {}, el("h3", {}, "Account"), el("p", { class: "muted" }, state.me.email), google, password,
     el("div", { class: "row" },
       el("button", { class: "secondary danger", onclick: deleteAccount }, "Delete account"),
+      el("a", { class: "secondary", href: "/api/me/data", download: "" }, "Download my data"),
       el("button", { class: "secondary", onclick: guard(async () => { await api("POST", "logout"); location.href = "/"; }) }, "Sign out")));
 
   const alerts = el("input", { type: "checkbox" });
@@ -1444,7 +1451,7 @@ const openSettings = guard(async (tab) => {
       fillModels();
     })],
     Usage: [usagePanel({ el, api })],
-    Security: [privacy, safety, ...(state.me.admin ? [el("section", {}, el("h3", {}, "Admin"), el("a", { class: "secondary", href: "/admin" }, "Open the admin page"))] : []), account],
+    Security: [privacy, twoStep, safety, ...(state.me.admin ? [el("section", {}, el("h3", {}, "Admin"), el("a", { class: "secondary", href: "/admin" }, "Open the admin page"))] : []), account],
   };
   const body = el("div", { class: "settings-page" });
   const tabs = Object.keys(pages).map((name) => el("button", { type: "button", role: "tab", onclick: () => show(name) }, name));
@@ -1539,6 +1546,41 @@ async function announceMemory() {
   if (fresh.length) toast(`Saved to memory: ${fresh.map((m) => m.text).join("; ").slice(0, 140)}`);
 }
 
+/** Switches two-step sign-in on (password, scan, code, recovery codes) or off. */
+function twoStepDialog(on) {
+  const password = el("input", { type: "password", "aria-label": "Password", placeholder: "Your password", autocomplete: "current-password" });
+  const own = state.me.has_password;
+  const back = () => openSettings("Security");
+  openDialog(on ? "Switch on two-step sign-in" : "Switch off two-step sign-in", el("form", { class: "list", onsubmit: guard(async (event) => {
+    event.preventDefault();
+    if (on) return showCode(await api("POST", "me/two-step/start", { password: password.value }));
+    await api("POST", "me/two-step/off", { password: password.value });
+    await loadMe();
+    toast("Two-step sign-in is off.");
+    back();
+  }) }, own ? el("p", {}, "Enter your password to go on.") : "", own ? password : "",
+  el("div", { class: "row" }, el("button", { type: "button", class: "secondary", onclick: back }, "Cancel"), el("button", { class: "primary" }, "Continue"))));
+
+  function showCode({ qr, secret, token }) {
+    const code = el("input", { "aria-label": "Code", placeholder: "6-digit code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", required: true });
+    openDialog("Scan this with your app", el("form", { class: "list", onsubmit: guard(async (event) => {
+      event.preventDefault();
+      const { codes } = await api("POST", "me/two-step", { token, code: code.value });
+      await loadMe();
+      showRecovery(codes);
+    }) }, el("img", { class: "qr", alt: "QR code for your authenticator app", src: `data:image/svg+xml;utf8,${encodeURIComponent(qr)}` }),
+    el("p", { class: "muted" }, "Cannot scan? Type this key in the app: ", el("code", {}, secret.match(/.{1,4}/g).join(" "))),
+    code, el("div", { class: "row" }, el("button", { type: "button", class: "secondary", onclick: back }, "Cancel"), el("button", { class: "primary" }, "Switch on"))));
+    code.focus();
+  }
+
+  function showRecovery(codes) {
+    openDialog("Keep these recovery codes", el("p", {}, "If you lose your phone, each of these signs you in once. They are not shown again."),
+      el("pre", { class: "codes" }, codes.join("\n")),
+      el("div", { class: "row" }, el("button", { class: "secondary", onclick: () => copy(codes.join("\n")) }, "Copy"), el("button", { class: "primary", onclick: back }, "I saved them")));
+  }
+}
+
 function deleteAccount() {
   const own = state.me.has_password;
   const input = el("input", { type: "password", "aria-label": "Password", placeholder: "Your password", autocomplete: "current-password" });
@@ -1594,6 +1636,7 @@ function setupMic() {
 const AUTH = {
   in: { title: "Sign in to Anu", button: "Sign in", switch: "Create a new account", show: ["email", "password"], path: "login" },
   up: { title: "Create your Anu account", button: "Create account", switch: "I already have an account", show: ["name", "email", "password"], path: "signup" },
+  code: { title: "One more step", button: "Sign in", switch: "Back to sign in", show: ["code"], path: "login" },
   forgot: { title: "Forgot your password?", button: "Send a reset link", switch: "Back to sign in", show: ["email"], path: "password/forgot" },
   reset: { title: "Choose a new password", button: "Save password", switch: "Back to sign in", show: ["new"], path: "password/reset" },
 };
@@ -1658,12 +1701,24 @@ function setupAuth() {
     $("auth-submit").disabled = true;
     const mode = authMode;
     const data = Object.fromEntries(new FormData(event.target));
+    // The code goes together with what was typed on the first page.
+    if (mode === "code") Object.assign(data, { email: event.target.email.value, password: event.target.password.value });
     if (mode === "reset") data.token = resetToken;
     if (mode === "forgot") data.email = data.email.trim();
     try {
-      await api("POST", AUTH[mode].path, data);
+      const reply = await api("POST", AUTH[mode].path, data);
+      if (reply.second_step) {
+        authFace("code");
+        event.target.code.value = "";
+        event.target.code.focus();
+        $("auth-submit").disabled = false;
+        return;
+      }
       event.target.reset();
-      if (mode === "forgot") {
+      if (reply.sign_in) {
+        resetToken = "";
+        authFace("in", "Your new password is saved. Sign in with it and your code.");
+      } else if (mode === "forgot") {
         authFace("in", authOptions.reset === "mail" ? "If that account exists, a reset link is on its way to its mail."
           : "If that account exists, its reset link is now shown in the window where Anu is running.");
       } else {
@@ -1829,7 +1884,7 @@ function setup() {
 
   $("model").addEventListener("change", () => { localStorage.model = $("model").value; });
   $("new-chat").addEventListener("click", () => newChat());
-  $("open-settings").addEventListener("click", openSettings);
+  $("open-settings").addEventListener("click", () => openSettings());
   $("open-library").addEventListener("click", () => openLibrary());
   $("crumb").addEventListener("click", () => openProject(state.chat.project_id));
   $("open-tasks").addEventListener("click", openTasks);

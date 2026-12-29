@@ -147,7 +147,7 @@ async def test_older_database_is_upgraded_in_place(tmp_path):
         old.execute(f"ALTER TABLE {table} DROP COLUMN project_id")
     old.execute("ALTER TABLE users DROP COLUMN style")
     old.execute("ALTER TABLE users DROP COLUMN auto_memory")
-    for column in ("shield", "plan", "suspended"):
+    for column in ("shield", "plan", "suspended", "totp", "totp_used", "recovery"):
         old.execute(f"ALTER TABLE users DROP COLUMN {column}")
     old.execute("DROP INDEX ix_users_google_sub")
     old.execute("ALTER TABLE users DROP COLUMN google_sub")
