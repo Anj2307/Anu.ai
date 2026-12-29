@@ -20,3 +20,5 @@ body.admin { overflow: auto; height: auto; min-height: 100dvh; }
 @media (max-width: 760px) { .admin .half { grid-column: 1 / -1; } .admin .bars small { font-size: 9px; } .admin main { padding: 14px; } }
 .admin .tiles { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 760px) { .admin .tiles { grid-template-columns: repeat(2, 1fr); } .admin .tile b { font-size: 19px; } }
+.admin select, .admin .secondary { font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.admin .plan { display: grid; gap: 2px; justify-items: start; }

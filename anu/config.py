@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # Where people reach Anu. Google returns them here and reset links use it.
     anu_public_url: str = "http://localhost:8000"
 
+    # Tokens a day of the shared models, such as "Free:50000,Plus:300000,Pro:0".
+    # 0 has no limit and the first is for everyone new. Empty: no limits at all.
+    anu_plans: str = ""
+
     # LangSmith records every step of a reply. On when the key is set.
     langsmith_api_key: str = ""
     langsmith_project: str = "anu"

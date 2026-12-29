@@ -34,7 +34,9 @@ async def current_user(request: Request, svc: Svc) -> User:
                 select(User)
                 .join(Session, Session.user_id == User.id)
                 .where(
-                    Session.token_hash == hash_token(token), Session.expires_at > now()
+                    Session.token_hash == hash_token(token),
+                    Session.expires_at > now(),
+                    User.suspended.is_not(True),
                 )
             )
         if user:

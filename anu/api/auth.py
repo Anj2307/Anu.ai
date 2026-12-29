@@ -30,6 +30,9 @@ SHOWN = (
 )
 
 
+SUSPENDED = "This account is suspended. Please contact the owner of this Anu."
+
+
 class Credentials(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
@@ -68,6 +71,8 @@ async def record(svc, user_id: str, action: str, request: Request | None = None)
 async def sign_in(svc, response: Response, user_id: str):
     token, seconds = new_token(), svc.settings.session_days * 86400
     async with svc.db.write() as s:
+        if (await s.get(User, user_id)).suspended:
+            raise HTTPException(403, SUSPENDED)
         s.add(
             Session(
                 token_hash=hash_token(token),

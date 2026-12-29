@@ -86,6 +86,8 @@ class Worker:
         except RunError as exc:
             if exc.status == 409:  # the user is chatting there right now
                 await self._save(task, lease_until=now() + 60)
+            elif exc.status == 429:  # today's tokens are used up
+                await self._save(task, lease_until=now() + 3600)
             else:
                 await self._save(task, status="paused")
             return

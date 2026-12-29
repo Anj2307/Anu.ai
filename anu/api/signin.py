@@ -87,6 +87,8 @@ async def google_callback(
         if user is None and await s.scalar(select(User).where(User.email == email)):
             # The address alone does not prove who made that account here.
             return back("signin=exists")
+    if user is not None and user.suspended:
+        return back("signin=suspended")
     if user is None:
         if not svc.settings.anu_allow_signup:
             return back("signin=closed")

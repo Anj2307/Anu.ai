@@ -25,7 +25,7 @@ from anu.agent.tools import RunContext
 from anu.core.db import Conversation, File, Message, Project, User, new_id, now
 from anu.core.limits import Overloaded
 from anu.core.privacy import SHIELD, Shield
-from anu.services import live, providers, study, usage
+from anu.services import live, plans, providers, study, usage
 
 log = logging.getLogger(__name__)
 LEASE = 30
@@ -83,6 +83,12 @@ class Runs:
         make: str = "",
     ) -> Run:
         """Take the chat's lease, save the user's message and begin replying."""
+        async with self.db.read() as s:
+            user = await s.get(User, user_id)
+        if user is None or user.suspended:
+            raise RunError(403, "This account is suspended.")
+        if no := await plans.refusal(self.services, user, model):
+            raise RunError(429, no)
         run = Run(conversation_id, new_id(), user_id)
         async with self.db.write() as s:
             chat = await s.get(Conversation, conversation_id)

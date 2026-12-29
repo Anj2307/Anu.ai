@@ -28,6 +28,32 @@ function bars(days, key) {
   }));
 }
 
+async function change(person, values) {
+  const reply = await fetch(`/api/admin/users/${person.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
+  if (!reply.ok) document.getElementById("updated").textContent = (await reply.json().catch(() => ({}))).detail || "That did not work.";
+  document.activeElement?.blur();
+  await load();
+}
+
+function planOf(person, plans) {
+  const pick = el("select", { "aria-label": `Plan of ${person.email}` }, plans.map((p) => el("option", { value: p.name }, p.name)));
+  pick.value = person.plan;
+  pick.addEventListener("change", () => change(person, { plan: pick.value }));
+  const limit = plans.find((p) => p.name === person.plan)?.tokens;
+  return el("div", { class: "plan" }, pick, el("small", { class: limit && person.today >= limit ? "bad" : "muted" }, `${number(person.today)} of ${limit ? number(limit) : "unlimited"} today`));
+}
+
+function access(person) {
+  if (person.you) return "You";
+  const button = el("button", { type: "button", class: "secondary" }, person.suspended ? "Restore" : "Suspend");
+  button.addEventListener("click", () => {
+    // A second press confirms, as this signs the person out at once.
+    if (!person.suspended && !button.dataset.sure) { button.dataset.sure = "1"; button.textContent = "Sure?"; return; }
+    change(person, { suspended: !person.suspended });
+  });
+  return button;
+}
+
 function draw(data) {
   const { totals: t, health: h, usage: u } = data;
   const lookups = h.cache_hits + h.cache_misses;
@@ -46,8 +72,10 @@ function draw(data) {
     panel("half", "Services",
       el("div", {}, Object.entries(data.services).map(([name, on]) => el("span", { class: `pill ${on ? "on" : "off"}` }, `${name}: ${on ? "on" : "off"}`))),
       el("p", { class: "muted" }, `Tracking tasks: ${Object.entries(data.tasks).map(([k, v]) => `${v} ${k}`).join(", ") || "none"}. Users' own keys: ${Object.entries(data.keys).map(([k, v]) => `${v} ${k}`).join(", ") || "none"}.`)),
-    panel("wide", "People", table(["Email", "Joined", "Last chat", "Messages sent", "Tokens, 14 days"],
-      data.users.map((p) => [p.email, when(p.joined), when(p.last_active), number(p.messages), number(p.tokens)]))),
+    panel("wide", "People", table(
+      ["Email", "Joined", "Last chat", "Messages sent", "Tokens, 14 days", ...(data.plans.length ? ["Plan"] : []), "Access"],
+      data.users.map((p) => [p.email, when(p.joined), when(p.last_active), number(p.messages), number(p.tokens), ...(data.plans.length ? [planOf(p, data.plans)] : []), access(p)])),
+    data.plans.length ? null : el("p", { class: "muted" }, "Nobody has a limit. To give people a daily token allowance, set ANU_PLANS in .env, for example Free:50000,Plus:300000,Pro:0.")),
     panel("half", "Models", table(["Model", "Calls", "Tokens"], u.by_model.map((m) => [m.name, number(m.requests), number(m.total)]))),
     panel("half", "What tokens went on", table(["Purpose", "Calls", "Tokens"], u.by_purpose.map((m) => [m.name, number(m.requests), number(m.total)]))),
     panel("half", "Tools used", table(["Tool", "Times"], data.tools.map((x) => [x.name, number(x.count)]))),
@@ -59,22 +87,28 @@ function draw(data) {
   );
 }
 
+const board = document.getElementById("board");
+let closed = false;
+
+async function load() {
+  const reply = await fetch("/api/admin/overview");
+  if (reply.status === 401 || reply.status === 404) {
+    closed = true;
+    board.replaceChildren(el("p", {}, "This page is only for the owner of this Anu. Sign in with that account, then open it again."));
+    return;
+  }
+  if (!reply.ok) throw new Error();
+  draw(await reply.json());
+  document.getElementById("updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+}
+
 async function refresh() {
-  const board = document.getElementById("board");
   try {
-    if (!document.hidden) {
-      const reply = await fetch("/api/admin/overview");
-      if (reply.status === 401 || reply.status === 404) {
-        board.replaceChildren(el("p", {}, "This page is only for the owner of this Anu. Sign in with that account, then open it again."));
-        return;
-      }
-      if (!reply.ok) throw new Error();
-      draw(await reply.json());
-      document.getElementById("updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
-    }
+    // Not while someone is choosing a plan or confirming.
+    if (!document.hidden && !document.activeElement?.closest?.("#board select, #board button")) await load();
   } catch {
     document.getElementById("updated").textContent = "Cannot reach Anu. Trying again.";
   }
-  setTimeout(refresh, 10_000);
+  if (!closed) setTimeout(refresh, 10_000);
 }
 refresh();

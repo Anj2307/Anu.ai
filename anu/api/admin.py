@@ -8,7 +8,8 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, select, update
 
 from anu.api.deps import Me, Svc, router
 from anu.commerce.orders import IST
@@ -26,7 +27,7 @@ from anu.core.db import (
     now,
 )
 from anu.core.limits import rate_limit
-from anu.services import flights, usage
+from anu.services import flights, plans, providers, usage
 
 STARTED = time.time()
 DAYS = 14
@@ -135,9 +136,13 @@ async def overview(user: Me, svc: Svc):
             errors.append({"at": at, "text": str(meta["error"])[:200]})
         if (day := day_of(at)) in by_day:
             by_day[day][2] += 1
-    tokens = Counter()
+    tokens, shared_today = Counter(), Counter()
     for row in used:
-        tokens[row.user_id] += row.input_tokens + row.output_tokens
+        size = row.input_tokens + row.output_tokens
+        tokens[row.user_id] += size
+        # Only the shared models count towards a plan.
+        if row.created_at >= today.timestamp() and not providers.split(row.model)[0]:
+            shared_today[row.user_id] += size
 
     settings = svc.settings
     services = {
@@ -178,9 +183,15 @@ async def overview(user: Me, svc: Svc):
                 "last_active": active.get(p.id, 0),
                 "messages": sent.get(p.id, 0),
                 "tokens": tokens.get(p.id, 0),
+                "id": p.id,
+                "plan": plan.name if (plan := plans.plan_of(settings, p)) else "",
+                "today": shared_today.get(p.id, 0),
+                "suspended": bool(p.suspended),
+                "you": p.id == user.id,
             }
             for p in people
         ],
+        "plans": [{"name": p.name, "tokens": p.tokens} for p in plans.plans(settings)],
         "tools": [{"name": n, "count": c} for n, c in tools.most_common(12)],
         "feedback": {
             "up": sum(1 for _, f, _ in replies if f == 1),
@@ -195,3 +206,39 @@ async def overview(user: Me, svc: Svc):
             for a, at, data, email in events
         ],
     }
+
+
+class Change(BaseModel):
+    plan: str | None = Field(None, max_length=40)
+    suspended: bool | None = None
+
+
+@router.patch("/admin/users/{user_id}")
+async def change_user(user_id: str, body: Change, user: Me, svc: Svc):
+    if not await is_admin(svc, user):
+        raise HTTPException(404, "Not found.")
+    names = [p.name for p in plans.plans(svc.settings)]
+    if body.plan is not None and body.plan not in names:
+        raise HTTPException(400, "There is no such plan.")
+    if body.suspended and user_id == user.id:
+        raise HTTPException(400, "You cannot suspend yourself.")
+    values = body.model_dump(exclude_none=True)
+    if not values:
+        return {"ok": True}
+    async with svc.db.write() as s:
+        changed = await s.execute(
+            update(User).where(User.id == user_id).values(**values)
+        )
+        if changed.rowcount != 1:
+            raise HTTPException(404, "Person not found.")
+        if body.suspended:  # signed out everywhere, at once
+            await s.execute(delete(Session).where(Session.user_id == user_id))
+        action = "plan_changed"
+        if body.suspended is not None:
+            action = "suspended" if body.suspended else "restored"
+        s.add(Audit(user_id=user_id, action=action, data={}))
+    if body.suspended:
+        for run in list(svc.runs.active.values()):
+            if run.user_id == user_id:
+                run.stop()
+    return {"ok": True}

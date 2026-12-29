@@ -26,7 +26,7 @@ from anu.core.db import Database, Session, now
 from anu.core.limits import Gate
 from anu.core.security import SecurityMiddleware
 from anu.core.tracing import Tracing
-from anu.services import usage
+from anu.services import plans, usage
 from anu.services.files import Files
 from anu.services.worker import Worker
 
@@ -81,6 +81,7 @@ def build_services(settings: Settings, llm=None) -> Services:
 
 def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     settings = settings or get_settings()
+    plans.plans(settings)  # a mistake in ANU_PLANS should show now, not later
     logging.basicConfig(level=logging.INFO)
     logbook.install()
     logging.getLogger("httpx").setLevel(logging.WARNING)

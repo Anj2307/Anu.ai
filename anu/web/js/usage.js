@@ -17,7 +17,10 @@ export function usagePanel({ el, api }) {
 
   function draw(data) {
     const most = Math.max(1, ...data.days.map((d) => d.total));
+    const plan = data.plan;
     box.replaceChildren(
+      plan ? el("div", { class: "plan" }, el("p", {}, el("b", {}, `${plan.name} plan`), ` ${number(plan.used)} of ${plan.limit ? number(plan.limit) : "unlimited"} tokens today`),
+        plan.limit ? el("progress", { max: String(plan.limit), value: String(Math.min(plan.used, plan.limit)), "aria-label": "Used of today's tokens" }) : "") : "",
       el("div", { class: "tiles" }, tile("Today", data.today), tile("Last 7 days", data.week), tile("Last model call", data.last)),
       el("p", { class: "muted", "aria-live": "polite" },
         `Live: ${number(data.last_minute.total)} tokens in the last minute. Model calls today: ${number(data.today.requests)}. ${number(data.week.cached)} tokens reused from cache this week.`),

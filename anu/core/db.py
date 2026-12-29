@@ -71,6 +71,8 @@ class User(Base):
     style: Mapped[str | None] = mapped_column(String(20))  # a key of styles.STYLES
     auto_memory: Mapped[bool | None]  # None means on
     shield: Mapped[bool | None]  # hides private details from models; None means on
+    plan: Mapped[str | None] = mapped_column(String(40))  # None means the first one
+    suspended: Mapped[bool | None]
     google_sub: Mapped[str | None] = mapped_column(String(255), index=True)
     autopay: Mapped[bool] = mapped_column(default=False)
     limit_per_order: Mapped[int] = mapped_column(default=0)

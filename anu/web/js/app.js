@@ -1601,6 +1601,7 @@ const RETURNED = {
   "signin=cancelled": "Google sign-in was cancelled.",
   "signin=failed": "Google sign-in did not work. Please try again.",
   "signin=exists": "This email already has an account. Sign in with its password, then connect Google in Settings.",
+  "signin=suspended": "This account is suspended. Please contact the owner of this Anu.",
   "signin=closed": "New accounts are closed.",
   "google=connected": "Google is connected. You can sign in with it now.",
   "google=address": "Open Anu at its main address, usually http://localhost:8000, and connect Google there.",

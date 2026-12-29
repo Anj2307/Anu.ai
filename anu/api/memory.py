@@ -7,7 +7,7 @@ from sqlalchemy import select
 from anu.agent import memory
 from anu.api.deps import Me, Svc, router
 from anu.core.db import Memory, User
-from anu.services import usage
+from anu.services import plans, usage
 
 
 @router.get("/memories")
@@ -55,4 +55,6 @@ async def delete_memory(memory_id: str, user: Me, svc: Svc):
 
 @router.get("/usage")
 async def token_usage(user: Me, svc: Svc):
-    return await usage.report(svc.db, user.id)
+    return await usage.report(svc.db, user.id) | {
+        "plan": await plans.standing(svc, user)
+    }

@@ -18,6 +18,7 @@ from anu.agent.styles import REASONS
 from anu.api.deps import Me, Svc, chat_dict, check_project, own_chat, router
 from anu.core.db import Conversation, File, Message
 from anu.core.limits import Overloaded, rate_limit
+from anu.services import plans
 from anu.services.study import CARDS, as_markdown
 
 
@@ -196,6 +197,8 @@ async def feedback(message_id: str, body: Feedback, user: Me, svc: Svc):
 async def check_message(message_id: str, user: Me, svc: Svc):
     """Another model's view of one reply. Kept with the reply."""
     await rate_limit(svc.cache, "check", user.id, 10)
+    if no := await plans.refusal(svc, user):
+        raise HTTPException(429, no)
     async with svc.db.read() as s:
         message = await s.get(Message, message_id)
         if message is None:
