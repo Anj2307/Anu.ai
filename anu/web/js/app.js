@@ -1438,9 +1438,15 @@ const openSettings = guard(async (tab) => {
   }));
   const notifications = el("label", { class: "check" }, alerts, "Notify me when a reply is ready or something I track has news");
 
+  const install = state.install ? el("div", { class: "row" }, el("button", { class: "secondary", onclick: guard(async () => {
+    const offer = state.install;
+    state.install = null; // browsers allow it to be shown once
+    await offer.prompt();
+  }) }, "Install Anu as an app")) : "";
+
   const pages = {
     General: [el("section", {}, el("label", {}, "Theme", theme), voices.length ? el("label", {}, "Voice", voice) : "",
-      $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), notifications)],
+      $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), notifications, install)],
     Personalise: [el("section", {}, profile)],
     Memory: [memory],
     Files: [knowledge, archive],
@@ -1814,6 +1820,7 @@ async function showShared(id) {
 }
 
 function setup() {
+  addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.install = event; });
   document.querySelectorAll("[data-icon]").forEach((node) => node.append(icon(node.dataset.icon)));
   applyTheme();
   const [, kind, id] = location.pathname.split("/");

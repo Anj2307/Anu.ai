@@ -11,7 +11,7 @@ body.admin { overflow: auto; height: auto; min-height: 100dvh; }
 .admin table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .admin th { text-align: left; color: var(--soft); font-weight: 600; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
 .admin td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
-.admin .scroll { overflow: auto; max-height: 340px; }
+.admin .scroll { display: block; padding: 0; overflow: auto; max-height: 340px; }
 .admin .bars { grid-template-columns: repeat(14, 1fr); }
 .admin .pill { display: inline-block; margin: 0 6px 6px 0; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--line); font-size: 13px; }
 .admin .pill.on { color: var(--good); border-color: currentColor; }

@@ -123,6 +123,10 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     async def page(_id: str = ""):
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/welcome")
+    async def welcome_page():  # what Anu is, for people without an account
+        return FileResponse(WEB / "welcome.html", headers={"Cache-Control": "no-cache"})
+
     @app.get("/admin")
     async def admin_page():  # the data behind it is for the owner only
         return FileResponse(WEB / "admin.html", headers={"Cache-Control": "no-cache"})

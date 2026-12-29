@@ -126,3 +126,13 @@ async def test_sign_ins_are_listed_and_others_can_be_signed_out(app, client):
         assert (await client.get("/api/me")).status_code == 200
     headers = (await client.get("/")).headers
     assert headers["cross-origin-opener-policy"] == "same-origin"
+
+
+async def test_the_product_page_is_open_to_everyone(app):
+    async with new_client(app) as anyone:
+        page = await anyone.get("/welcome")
+        assert page.status_code == 200 and "Where your data goes" in page.text
+        manifest = (await anyone.get("/static/manifest.json")).json()
+        for address in (manifest["start_url"], *(i["src"] for i in manifest["icons"])):
+            assert (await anyone.get(address)).status_code == 200
+        assert "manifest-src 'self'" in page.headers["content-security-policy"]

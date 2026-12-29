@@ -17,7 +17,7 @@ _hashing = asyncio.Semaphore(4)
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
     "img-src 'self' data: blob: https://serpapi.com https://*.gstatic.com; "
-    "font-src 'self'; base-uri 'none'; "
+    "font-src 'self'; manifest-src 'self'; base-uri 'none'; "
     "form-action 'self'; frame-src 'self'; frame-ancestors 'none'"
 )
 

@@ -1,6 +1,12 @@
 # Anu.ai
 
-A private, ChatGPT-style assistant built on FastAPI and LangGraph.
+An AI assistant that keeps your private details from the model, built on FastAPI and
+LangGraph. Run it for yourself, your team or your customers.
+
+![A reply in Anu: what was hidden from the model, and a second model's check](anu/web/img/reply.webp)
+
+To show it to someone, open <http://localhost:8000/welcome>: a product page with a live
+demo of the privacy shield.
 
 ## Run it on Windows
 
@@ -57,7 +63,9 @@ uvicorn --factory anu.app:create_app --port 8000
 - Live stocks, weather and currency; with a SerpApi key, shop, hotel and flight prices
 - News, train fares and page reading through web search (with a Tavily key)
 - Tracking: "watch this price every hour and alert me if it drops below 25,000"
-- Accounts with Google sign-in and password reset
+- Accounts with Google sign-in, password reset and two-step sign-in
+- Download all your data, or delete your account
+- Installs as an app on a phone or computer: Settings > General
 - Dictation, light and dark themes, phone layout
 
 Ordering and booking inside Anu, and MCP servers, are not finished. Part of that code is
@@ -73,14 +81,14 @@ for Anu.
 anu/
   app.py        starts the server
   config.py     settings, read from .env
-  api/          HTTP routes, one file per topic: auth, signin, chats, files, keys, admin...
+  api/          HTTP routes, one file per topic: auth, twostep, chats, files, keys, admin...
   agent/        the assistant: graph.py (LangGraph loop), llm.py, tools.py, runs.py,
                 memory.py, styles.py, check.py (second opinion), budget.py (which tools a message needs)
   services/     files, ocr, search, documents, images, live data, flights, study,
-                providers, usage, signin, worker
-  core/         database, cache, rate limits, security, tracing, logbook
+                providers, usage, plans, signin, worker
+  core/         database, cache, rate limits, security, privacy, totp, tracing
   commerce/     shopping, booking and MCP (unfinished, switched off)
-  web/          index.html, css/, js/, vendor/
+  web/          index.html, welcome.html, admin.html, css/, js/, img/, vendor/
 tests/          run with: pytest
 ```
 
@@ -119,11 +127,24 @@ the model you pick there, and Anu says so if it has to fall back to the shared m
 are stored encrypted, with a secret in `data/secret.key` or `ANU_SECRET_KEY`. Keep that
 secret with your backups: without it, saved keys cannot be read.
 
+## Plans
+
+`ANU_PLANS=Free:50000,Plus:300000,Pro:0` gives each person a number of tokens a day; 0 has
+no limit. New people get the first plan, and you give someone another at `/admin`. Days
+start at midnight, India time. Replies from a person's own key do not count, and tracking
+waits until tokens are back. Anu does not take payments itself.
+
+Token numbers come from the model provider with each reply. A reply that is stopped or
+breaks off is not counted, as its numbers never arrive, so a person can go slightly over.
+
 ## Admin page
 
 `/admin` shows people, replies, tokens, tool use, errors and system health. It opens for the
 first account, or for the addresses in `ANU_ADMIN_EMAILS`. It never shows chats, files,
-memories or keys.
+memories or keys. There you also change plans, and suspend people: that signs them out at
+once and stops their tracking.
+
+![The admin page with example data](anu/web/img/admin.webp)
 
 ## Test flight booking
 
@@ -146,6 +167,8 @@ before you switch it on for other people.
 ## Security
 
 - Passwords and sessions are stored only as hashes. Very common passwords are refused.
+- Two-step sign-in with any authenticator app, and recovery codes that work once each. A
+  password reset does not skip it. Google sign-in relies on Google's own protection.
 - Settings shows recent sign-ins and wrong passwords, and can sign out other devices.
 - Strict content policy, cross-site requests refused, rate limits and size limits.
 - Text from web pages and documents is treated as information, and limits what Anu may
@@ -162,6 +185,21 @@ Set `ANU_COOKIE_SECURE=true` and `ANU_PUBLIC_URL`, and serve it over HTTPS. Set 
 `--proxy-headers --forwarded-allow-ips=<proxy address>` so rate limits see real addresses.
 Tables and new columns are added automatically at start. Back up the database first;
 changes that alter existing columns need a migration tool.
+
+### Before you charge for it
+
+- Set `ANU_ADMIN_EMAILS`. Without it the oldest account is the owner, so deleting that
+  account would make the next person the owner.
+- Set `ANU_PLANS`, or one person can use up your model account.
+- Free models are slow and have daily limits, and some providers may keep what they are
+  sent. Use a paid model and read its data terms.
+- Replace the sources that are for personal use only: Yahoo Finance for stocks, and the
+  free services of Open-Meteo and Pollinations. Check the terms of SerpApi for your use,
+  above all for showing pictures found on the web.
+- Write a privacy policy and terms of use. `/welcome` lists what goes where, as a start.
+- Back up the database, `data/` and above all `data/secret.key`.
+- The licence is MIT: others may use and sell this code too. Choose another licence for
+  later versions if you do not want that.
 
 ## Tests
 

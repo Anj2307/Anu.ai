@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anu: the AI assistant that keeps your number to itself</title>
+  <meta name="description" content="Anu swaps phone numbers, emails, card, Aadhaar and PAN numbers for stand-ins before your words reach an AI model, and puts them back in the answer.">
+  <meta name="theme-color" content="#123f37">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="stylesheet" href="/static/css/welcome.css">
+  <script type="module" src="/static/js/welcome.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/welcome"><img src="/static/icon.svg" alt="" width="34" height="34">Anu</a>
+    <nav><a href="#features">Features</a><a href="#teams">For teams</a><a href="#data">Your data</a><a class="button" href="/">Open Anu</a></nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Ask anything.<br>Keep your number to yourself.</h1>
+      <p>Anu is an AI assistant that swaps your private details for stand-ins before your words reach an AI model, and puts them back in the answer.</p>
+      <div class="demo">
+        <label for="you">You write
+          <textarea id="you" rows="5" spellcheck="false">Write to my landlord about the leaking tap. My number is 98765 43210, my mail is meera@example.com and my PAN is ABCDE1234F.</textarea></label>
+        <div><span id="sees">The model receives</span><p id="model" aria-labelledby="sees" aria-live="polite"></p></div>
+        <small id="count">Edit the text to try it. This demo runs in your browser and sends nothing.</small>
+      </div>
+      <a class="button big" href="/">Open Anu</a>
+    </section>
+
+    <section class="show" id="features">
+      <div>
+        <h2>It tells you where an answer came from</h2>
+        <p>Every reply says whether it used a web search, your files, live data or only the model’s own knowledge. If you doubt it, one button has a different model look for mistakes.</p>
+      </div>
+      <img src="/static/img/reply.webp" width="1500" height="966" alt="A letter written by Anu. Below it: hidden from the model, 1 email address and 1 phone number. A second model has checked it and says it looks right.">
+    </section>
+
+    <section class="show flip">
+      <div>
+        <h2>What you learn comes back before you forget it</h2>
+        <p>Turn a topic or your own notes into flashcards, quizzes and games. Daily review brings each card back after 1 day, then 3, 7, 16 and more. Quiz mistakes can join them.</p>
+      </div>
+      <img class="small" src="/static/img/review.webp" width="896" height="760" loading="lazy" alt="A flashcard with three buttons: forgot, knew it and easy, each saying when the card returns.">
+    </section>
+
+    <section class="list">
+      <h2>One assistant for the whole day</h2>
+      <dl>
+        <div><dt>Ask</dt><dd>Web search, news, weather, stocks and exact sums, in the language you write in. Hinglish too.</dd></div>
+        <div><dt>Read</dt><dd>PDF, Word, Excel, PowerPoint, photos and scanned pages. Scans are read on Anu’s own server.</dd></div>
+        <div><dt>Make</dt><dd>Letters, reports, budgets and web pages, saved as PDF, Word or Excel. Pictures as well.</dd></div>
+        <div><dt>Watch</dt><dd>“Check this price every hour and tell me below 25,000 rupees.” It keeps checking when the tab is closed.</dd></div>
+        <div><dt>Speak</dt><dd>Dictate your question and have the answer read aloud while it is written.</dd></div>
+        <div><dt>Choose</dt><dd>Use the built-in models, or your own OpenAI, Anthropic, Gemini or OpenRouter key.</dd></div>
+      </dl>
+    </section>
+
+    <section class="show" id="teams">
+      <div>
+        <h2>Run it for your team or your customers</h2>
+        <ul>
+          <li>Runs on your own server, with your own model account</li>
+          <li>Daily token plans, so nobody can run up the bill</li>
+          <li>An admin page for use, errors and health that never shows anyone’s chats</li>
+          <li>Google sign-in, two-step sign-in and suspending accounts</li>
+          <li>Anyone can download all their data, or delete their account</li>
+        </ul>
+      </div>
+      <figure><img src="/static/img/admin.webp" width="1500" height="1486" loading="lazy" alt="The admin page with people, tokens a day, services and each person’s plan."><figcaption>The admin page, with example data</figcaption></figure>
+    </section>
+
+    <section class="data" id="data">
+      <h2>Where your data goes</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>What</th><th>Goes to</th></tr></thead>
+        <tbody>
+          <tr><td>Chats, files, memories, account</td><td>The server this Anu runs on. They stay until you delete them.</td></tr>
+          <tr><td>Your messages, and parts of files that help to answer</td><td>The AI model you picked, with phone numbers, emails, card, Aadhaar and PAN numbers and keys replaced</td></tr>
+          <tr><td>Pictures you attach</td><td>The AI model, as they are. Nothing is hidden in a picture.</td></tr>
+          <tr><td>Searches, and links Anu reads</td><td>The search service, when a question needs the web or pictures</td></tr>
+          <tr><td>Descriptions of pictures you ask for</td><td>The image service</td></tr>
+          <tr><td>Dictation and voices marked “online”</td><td>The maker of your browser</td></tr>
+          <tr><td>Records of replies, for finding faults</td><td>LangSmith, only if the owner of this Anu switched it on. Private details are masked.</td></tr>
+        </tbody>
+      </table></div>
+      <p>Names, addresses and other plain words are not replaced. Leave out what a model should never read.</p>
+    </section>
+  </main>
+
+  <footer><a class="button big" href="/">Open Anu</a><p>Anu can make mistakes. Check what matters.</p></footer>
+</body>
+</html>

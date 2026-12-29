@@ -33,7 +33,7 @@ async def start(body: Confirm, request: Request, user: Me, svc: Svc):
     secret = totp.new_secret()
     picture = io.BytesIO()
     segno.make(totp.address(secret, user.email), error="m").save(
-        picture, kind="svg", scale=5, border=2, dark="#000", light="#fff"
+        picture, kind="svg", omitsize=True, border=2, dark="#000", light="#fff"
     )
     sealed = json.dumps({"user": user.id, "secret": secret}).encode()
     return {
