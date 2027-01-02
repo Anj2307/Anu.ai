@@ -146,24 +146,14 @@ async def make_game(ctx, a: GameArgs) -> str:
 
 
 CARDS = {"quiz", "flashcards", "flowchart", "game"}
-# What the user can pick in the Learn menu: the tool, and what to make by default.
+# What the user can pick in the Learn menu, and the tool that makes it.
 MAKERS = {
-    "quiz": ("make_quiz", "8 questions with 4 options, from easy to hard"),
-    "flashcards": ("make_flashcards", "10 cards"),
-    "flowchart": ("make_flowchart", "5 to 12 steps, with a start and an end"),
-    "match": ("make_game", "kind match with 6 pairs"),
-    "guess": ("make_game", "kind guess with 8 pairs, each term one or two words"),
+    "quiz": "make_quiz",
+    "flashcards": "make_flashcards",
+    "flowchart": "make_flowchart",
+    "match": "make_game",
+    "guess": "make_game",
 }
-
-
-def instructions(make: str) -> str:
-    tool, default = MAKERS[make]
-    return (
-        f"The user opened the {make} maker. Call {tool} now and write nothing else. "
-        "Take the topic, level, language and number from their message. If they do "
-        f"not say, make {default}. Be accurate: check every fact and every answer. "
-        "If there are document passages, use only what they say."
-    )
 
 
 def as_markdown(card: dict) -> str:

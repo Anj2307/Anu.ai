@@ -1,5 +1,7 @@
-from anu.agent.styles import STYLES
+from anu import prompts
 from tests.conftest import new_chat, say
+
+HONEST = prompts.load("styles/honest")
 
 
 async def test_the_saved_style_reaches_the_model(client, other, llm):
@@ -10,12 +12,12 @@ async def test_the_saved_style_reaches_the_model(client, other, llm):
     assert reply.status_code == 200
     assert (await client.get("/api/me")).json()["style"] == "honest"
     await say(client, chat, "Rate my plan")
-    assert STYLES["honest"] in llm.seen[-1][0].content
+    assert HONEST in llm.seen[-1][0].content
     await say(other, await new_chat(other))
-    assert STYLES["honest"] not in llm.seen[-1][0].content
+    assert HONEST not in llm.seen[-1][0].content
     await client.patch("/api/me", json={"style": ""})
     await say(client, chat, "And now?")
-    assert STYLES["honest"] not in llm.seen[-1][0].content
+    assert HONEST not in llm.seen[-1][0].content
 
 
 async def test_unknown_styles_are_refused(client):

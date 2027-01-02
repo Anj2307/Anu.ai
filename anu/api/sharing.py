@@ -7,7 +7,7 @@ from anu.api.deps import Me, Svc, client_ip, own_chat, router
 from anu.core.db import Conversation, Message
 from anu.core.limits import rate_limit
 from anu.core.security import new_token
-from anu.services.study import CARDS
+from anu.services.makers import CARDS, shareable
 
 
 def visible_text(m: Message) -> str:
@@ -63,7 +63,11 @@ async def shared_chat(share_id: str, request: Request, svc: Svc):
                 {
                     "role": m.role,
                     "content": visible_text(m),
-                    "cards": [c for c in m.meta.get("cards", []) if c["type"] in CARDS],
+                    "cards": [
+                        shareable(c)
+                        for c in m.meta.get("cards", [])
+                        if c["type"] in CARDS
+                    ],
                 }
                 for m in rows
             ],

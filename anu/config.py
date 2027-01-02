@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,7 +14,13 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     llm_base_url: str = "https://openrouter.ai/api/v1"
     # Comma-separated. The first is the default, the rest are fallbacks.
-    anu_models: str = "openrouter/free,recursive/flint-v1.1:free,z-ai/glm-5.3:free"
+    # The free router comes last: it picks any model, often one that takes a minute.
+    anu_models: str = (
+        "nvidia/nemotron-3.5-lightning:free,recursive/flint-v1.1:free,"
+        "z-ai/glm-5.3:free,google/gemma-4-26b-a4b-it:free,openrouter/free"
+    )
+    # How long models think first: low, medium or high. Empty: they decide.
+    anu_reasoning: Literal["", "low", "medium", "high"] = "low"
     # Used when a chat contains images.
     anu_vision_models: str = (
         "google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,"

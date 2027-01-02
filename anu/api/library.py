@@ -208,7 +208,8 @@ class BranchBody(BaseModel):
 
 
 def images(m: Message) -> list[dict]:
-    return [c for c in m.meta.get("cards", []) if c["type"] == "image"]
+    """Pictures Anu made, and posts with a photo."""
+    return [c for c in m.meta.get("cards", []) if c.get("file")]
 
 
 @router.post("/chats/{chat_id}/branch")
@@ -266,7 +267,7 @@ async def branch_chat(chat_id: str, body: BranchBody, user: Me, svc: Svc):
                         "cards": [
                             (
                                 {**c, "file": copies.get(c["file"], "")}
-                                if c["type"] == "image"
+                                if c.get("file")
                                 else c
                             )
                             for c in m.meta.get("cards", [])

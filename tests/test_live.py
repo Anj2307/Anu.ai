@@ -193,14 +193,14 @@ async def test_tasks_from_chat_and_control(client, other, llm):
 async def test_search_uses_serpapi_without_a_tavily_key(client, llm, web, settings):
     settings.tavily_api_key = ""
     hit = {"title": "Found it", "link": "https://e.com", "snippet": "Body"}
-    web[0]["engine=google_news"] = {"news_results": [{**hit, "title": "Fresh"}]}
-    web[0]["engine=google&"] = {"organic_results": [hit]}
+    web[0]["engine=google_news_light"] = {"news_results": [{**hit, "title": "Fresh"}]}
+    web[0]["engine=google_light&"] = {"organic_results": [hit]}
     told = await use(client, llm, "web_search", {"query": "india"})
     assert "Found it" in told and "https://e.com" in told
     assert "web_search" in llm.tools[-1] and "read_page" not in llm.tools[-1]
     told = await use(client, llm, "web_search", {"query": "india", "news": True})
     assert "Fresh" in told
-    assert web[1][-1].url.params["q"] == "india when:7d"
+    assert web[1][-1].url.params["tbs"] == "qdr:w"  # the last 7 days
 
 
 async def test_booking_gives_a_link_and_books_nothing(client, llm):
@@ -248,3 +248,14 @@ async def test_pictures_appear_even_if_the_model_asks_for_none(client, llm, web)
     events = await say(client, await new_chat(client), "Tell me about the Taj Mahal")
     assert [e["card"]["type"] for e in events if e["type"] == "card"] == ["gallery"]
     assert web[1][0].url.params["q"] == "Taj Mahal"
+
+
+async def test_the_same_search_is_not_done_twice(client, llm, web, settings):
+    settings.tavily_api_key = ""
+    hit = {"title": "Found it", "link": "https://e.com", "snippet": "Body"}
+    web[0]["engine=google_light&"] = {"organic_results": [hit]}
+    queries = ["Infosys share price 2027", "Why Infosys stock price today", "TCS price"]
+    llm.script = [*([("web_search", {"query": q})] for q in queries), "Done"]
+    await say(client, await new_chat(client), "How is Infosys doing? Search")
+    assert [r.url.params["q"] for r in web[1]] == [queries[0], queries[2]]
+    assert "already searched" in str(llm.seen[2])

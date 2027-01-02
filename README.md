@@ -20,7 +20,7 @@ On other systems:
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # then add OPENROUTER_API_KEY
-uvicorn --factory anu.app:create_app --port 8000
+uvicorn --factory anu.app:create_app --host localhost --port 8000
 ```
 
 ## What it does
@@ -42,6 +42,8 @@ uvicorn --factory anu.app:create_app --port 8000
   a word game, from any topic or from your own notes
 - Daily review: flashcards and quiz mistakes come back after 1, 3, 7, 16 days and so on,
   just before you would forget them
+- Create menu: Instagram posts and carousels in six looks, words on your own photo, WhatsApp
+  messages, emails and fresh ideas. You change, save and send them; Anu never posts for you
 - Creating images, free or with a paid OpenRouter model that can also change them
 - Memory: facts you mention about yourself are kept for later chats. See, delete or switch
   this off in Settings. Passwords, card and ID numbers are never kept
@@ -84,7 +86,8 @@ anu/
   api/          HTTP routes, one file per topic: auth, twostep, chats, files, keys, admin...
   agent/        the assistant: graph.py (LangGraph loop), llm.py, tools.py, runs.py,
                 memory.py, styles.py, check.py (second opinion), budget.py (which tools a message needs)
-  services/     files, ocr, search, documents, images, live data, flights, study,
+  prompts/      every prompt as a text file, to edit without code: see its README
+  services/     files, ocr, search, documents, images, live data, flights, study, create,
                 providers, usage, plans, signin, worker
   core/         database, cache, rate limits, security, privacy, totp, tracing
   commerce/     shopping, booking and MCP (unfinished, switched off)
@@ -92,7 +95,8 @@ anu/
 tests/          run with: pytest
 ```
 
-- **Speed:** web searches are cached and identical requests share one lookup. Document
+- **Speed:** the quickest free models go first and think only briefly (`ANU_REASONING`), and
+  Anu moves on after 15 seconds without an answer. Web searches are cached and identical requests share one lookup. Document
   indexes stay in memory.
 - **Tokens:** each message is sent only with the tools it could need, long chats are
   summarised, and the start of the prompt stays the same so providers can cache it. Set
@@ -126,6 +130,12 @@ Settings > Models takes a key for OpenAI, Anthropic, Gemini or OpenRouter. Repli
 the model you pick there, and Anu says so if it has to fall back to the shared models. Keys
 are stored encrypted, with a secret in `data/secret.key` or `ANU_SECRET_KEY`. Keep that
 secret with your backups: without it, saved keys cannot be read.
+
+## Changing how Anu behaves
+
+Every prompt is a text file in [anu/prompts](anu/prompts): how Anu talks, its styles, when it
+uses each tool and how it writes posts and reports. Edit one and restart Anu. The README in
+that folder says what each file does and how to write a better one.
 
 ## Plans
 

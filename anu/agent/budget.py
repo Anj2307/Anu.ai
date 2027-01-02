@@ -31,6 +31,21 @@ GROUPS = [
         r"teach|practi|padh",
     ),
     (
+        ("make_post",),
+        r"insta|post\b|posts\b|reel|caption|hashtag|carousel|story|stories|social|"
+        r"poster|flyer|banner|subtitle|marketing|promot",
+    ),
+    (
+        ("write_messages",),
+        r"whatsapp|message|msg|e-?mail|mail|invit|wish|greeting|birthday|anniversary|"
+        r"apolog|sorry|sandesh|likh|shubhkamna",
+    ),
+    (
+        ("give_ideas",),
+        r"idea|brainstorm|creativ|name for|names|slogan|tagline|suggest|innovat|"
+        r"unique|campaign|gift|sujha",
+    ),
+    (
         ("create_artifact",),
         r"document|pdf|word|excel|sheet|file|resume|cv\b|letter|report|table|plan|"
         r"code|program|script|page|website|app\b|write|draft|make|create|build|"

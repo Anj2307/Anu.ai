@@ -13,6 +13,7 @@ from anu.services import providers
 
 log = logging.getLogger(__name__)
 FIRST_TOKEN_TIMEOUT = 45
+PATIENCE = 15  # the same while another model is still left to try
 COOL_DOWN = 30
 RECONNECT = (1, 3, 6)  # seconds to wait when the connection drops
 
@@ -85,6 +86,10 @@ class LLM:
 
     def _client(self, model: str):
         if model not in self._clients:
+            extra = {}
+            think = self.settings.anu_reasoning
+            if think and "openrouter.ai" in self.settings.llm_base_url:
+                extra = {"extra_body": {"reasoning": {"effort": think}}}
             self._clients[model] = ChatModel(
                 base_url=self.settings.llm_base_url,
                 api_key=self.settings.openrouter_api_key,
@@ -92,6 +97,7 @@ class LLM:
                 timeout=120,
                 max_retries=0,  # falling back to another model is faster
                 stream_usage=True,  # reports how much came from the cache
+                **extra,
             )
         return self._clients[model]
 
@@ -149,7 +155,8 @@ class LLM:
             candidates = candidates * 2
         error: Exception | None = None
         own_error: Exception | None = None
-        for name in candidates:
+        for i, name in enumerate(candidates):
+            patience = PATIENCE if i + 1 < len(candidates) else FIRST_TOKEN_TIMEOUT
             provider, short = providers.split(name)
             client = (
                 self._own_client(provider, short) if provider else self._client(name)
@@ -159,7 +166,7 @@ class LLM:
             chunks = aiter(runnable.astream(mark_for_caching(name, messages)))
             try:
                 while True:
-                    limit = None if started else FIRST_TOKEN_TIMEOUT
+                    limit = None if started else patience
                     try:
                         chunk = await asyncio.wait_for(anext(chunks), limit)
                     except StopAsyncIteration:

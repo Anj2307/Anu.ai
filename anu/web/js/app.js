@@ -2,6 +2,7 @@
 
 import { artifactCard, closePanel, exportAs, FORMATS } from "./artifacts.js";
 import { learnCard } from "./learn.js";
+import { createCard, CREATED } from "./create.js";
 import { flightsCard } from "./flights.js";
 import { usagePanel } from "./usage.js";
 import { modelsPanel } from "./keys.js";
@@ -18,6 +19,11 @@ const PATHS = {
   dots: "M5 12h.01M12 12h.01M19 12h.01",
   down: "M12 5v14M6 13l6 6 6-6",
   chevron: "M6 9l6 6 6-6",
+  left: "M15 6l-6 6 6 6",
+  right: "M9 6l6 6-6 6",
+  idea: "M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z",
+  spark: "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5M16.5 18.5h5",
+  mail: "M3 6h18v12H3zM3 7l9 7 9-7",
   reply: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 6 6v4",
   up: "M12 19V5M6 11l6-6 6 6",
   stop: "M7 7h10v10H7z",
@@ -158,6 +164,42 @@ function renderMarkdown(target, text) {
   }
 }
 
+/** Where the last finished paragraph ends, looking from `from`. Never inside a code block. */
+function finishedUpTo(text, from) {
+  let end = from, fence = "", blank = false;
+  for (let at = from; at < text.length;) {
+    const stop = text.indexOf("\n", at);
+    if (stop < 0 && !blank) break;
+    const line = text.slice(at, stop < 0 ? text.length : stop);
+    // An indented line may still belong to the list above it.
+    if (blank && !fence && /^\S/.test(line)) end = at;
+    if (stop < 0) break;
+    const mark = line.match(/^\s*(```+|~~~+)/)?.[1];
+    if (mark) fence = !fence ? mark : mark.startsWith(fence) ? "" : fence;
+    blank = !line.trim();
+    at = stop + 1;
+  }
+  return end;
+}
+
+/** Writes text that grows. Finished paragraphs are left alone, so long replies stay smooth. */
+function growing(target) {
+  const tail = el("div", { class: "part" });
+  target.append(tail);
+  let fixed = 0;
+  return (text) => {
+    const end = finishedUpTo(text, fixed);
+    if (end > fixed) {
+      const part = el("div", { class: "part" });
+      renderMarkdown(part, text.slice(fixed, end));
+      tail.before(part);
+      fixed = end;
+    }
+    renderMarkdown(tail, text.slice(fixed));
+    return tail;
+  };
+}
+
 function decorateCode(target) {
   for (const code of target.querySelectorAll("pre > code")) {
     const lang = (code.className.match(/language-([\w+#-]+)/) || [])[1] || "";
@@ -226,13 +268,20 @@ function editMessage(node, m) {
     reply({ action: "edit", text, message_id: m.id });
   };
   node.replaceChildren(el("div", { class: "edit" }, box, el("div", { class: "row" },
-    el("button", { type: "button", class: "secondary", onclick: drawMessages }, "Cancel"),
+    el("button", { type: "button", class: "secondary", onclick: () => redraw(m, false, node) }, "Cancel"),
     el("button", { type: "button", class: "primary", onclick: send }, "Send"))));
   box.focus();
 }
 
 const STUDY = new Set(["quiz", "flashcards", "flowchart", "game"]);
 const helpers = () => ({ el, icon, iconButton, copy, toast, request, renderMarkdown });
+
+/** Puts words in the message box for the user to change and send. */
+function suggest(text) {
+  $("input").value = text;
+  resizeInput();
+  $("input").focus();
+}
 
 /** Any reply can be kept as a file. */
 function saveMenu(anchor, content) {
@@ -257,7 +306,7 @@ async function keepCards(title, cards) {
 const inUse = new Map();
 
 function drawCard(card) {
-  if (!STUDY.has(card.type) && card.type !== "flights") return newCard(card);
+  if (!STUDY.has(card.type) && !CREATED.has(card.type) && card.type !== "flights") return newCard(card);
   const key = JSON.stringify(card);
   if (!inUse.has(key)) inUse.set(key, newCard(card));
   return inUse.get(key);
@@ -268,6 +317,7 @@ function newCard(card) {
   if (card.type === "gallery") return gallery(card);
   if (card.type === "flights") return flightsCard(card, { el, api, toast });
   if (card.type === "artifact") return artifactCard(card, helpers());
+  if (CREATED.has(card.type)) return createCard(card, { ...helpers(), suggest });
   return STUDY.has(card.type) ? learnCard(card, { el, icon, copy, toast, keep: keepCards }) : null;
 }
 
@@ -307,6 +357,14 @@ function askWhy(anchor, m) {
     await api("POST", `messages/${m.id}/feedback`, { value: -1, why });
     toast("Thanks. Anu takes this into account.");
   })]));
+}
+
+/** Draws a message again after it changed. */
+function redraw(m, last, node) {
+  drawn.delete(m);
+  const fresh = messageNode(m, last);
+  node.replaceWith(fresh);
+  return fresh;
 }
 
 const VERDICTS = { right: "Looks right", mostly: "Mostly right", wrong: "Found a mistake", unsure: "Could not be sure" };
@@ -353,7 +411,7 @@ function assistantMessage(m, last) {
     toast("Another model is checking this answer.");
     try {
       m.check = await api("POST", `messages/${m.id}/check`);
-      node.replaceWith(assistantMessage(m, last));
+      redraw(m, last, node);
     } finally {
       button.disabled = false;
       button.classList.remove("busy");
@@ -363,8 +421,7 @@ function assistantMessage(m, last) {
     const next = m.feedback === value ? 0 : value;
     await api("POST", `messages/${m.id}/feedback`, { value: next });
     m.feedback = next;
-    const fresh = assistantMessage(m, last);
-    node.replaceWith(fresh);
+    const fresh = redraw(m, last, node);
     if (next === -1) askWhy(fresh.querySelector("[aria-label='Bad reply']"), m);
   });
   node.append(el("div", { class: "actions" },
@@ -387,12 +444,24 @@ function assistantMessage(m, last) {
   return node;
 }
 
+// Messages that did not change stay on the page, so long chats remain quick.
+const drawn = new WeakMap(); // message -> { node, last }
+
+function messageNode(m, last) {
+  const old = drawn.get(m);
+  if (old?.last === last) return old.node;
+  const node = m.role === "user" ? userMessage(m) : assistantMessage(m, last);
+  drawn.set(m, { node, last });
+  return node;
+}
+
 function drawMessages() {
   const list = $("messages");
   const live = state.chat && state.live.get(state.chat.id);
-  list.replaceChildren(...state.messages.map((m, i) =>
-    m.role === "user" ? userMessage(m) : assistantMessage(m, i === state.messages.length - 1)));
-  if (live) list.append(live.node);
+  const nodes = state.messages.map((m, i) => messageNode(m, m.role !== "user" && i === state.messages.length - 1));
+  if (live) nodes.push(live.node);
+  nodes.forEach((node, i) => { if (list.childNodes[i] !== node) list.insertBefore(node, list.childNodes[i] || null); });
+  while (list.childNodes.length > nodes.length) list.lastChild.remove();
   const empty = !state.messages.length && !live;
   $("welcome").hidden = !empty || Boolean(state.project);
   $("project").hidden = !empty || !state.project;
@@ -613,10 +682,12 @@ function liveReply() {
   let frame = 0;
   let rest = 0;
   let shown = 0;
-  let thought = null;
+  const writeBody = growing(body);
+  let writeThought = null;
   let thoughtText = "";
   let thoughtNew = false;
   box.title("Thinking", true);
+  box.node.addEventListener("toggle", () => next());
 
   // Text arrives in lumps. It is written out evenly, and never falls far behind.
   const paint = () => {
@@ -624,18 +695,18 @@ function liveReply() {
     const start = performance.now();
     if (start < rest) return next();
     const follow = nearBottom();
-    if (thoughtNew) {
+    if (thoughtNew && box.node.open) { // nobody sees it while the arrow is closed
       thoughtNew = false;
       const inner = box.list.scrollHeight - box.list.scrollTop - box.list.clientHeight < 40;
-      renderMarkdown(thought, thoughtText);
+      writeThought(thoughtText);
       if (inner) box.list.scrollTop = box.list.scrollHeight;
     }
     const behind = live.text.length - shown;
     if (behind > 0) {
       shown += calm.matches ? behind : Math.max(Math.min(2, behind), Math.ceil(behind / 10));
       if (/[\udc00-\udfff]/.test(live.text[shown] || "")) shown++; // never half an emoji
-      renderMarkdown(body, live.text.slice(0, shown));
-      if (live.text.trim()) placeDot(body);
+      const part = writeBody(live.text.slice(0, shown));
+      if (live.text.trim()) placeDot(part);
     }
     if (follow && live.node.isConnected) toBottom();
     rest = performance.now() + 2 * (performance.now() - start); // long replies repaint less often
@@ -658,9 +729,9 @@ function liveReply() {
       box.node.hidden = false;
       box.title("Thinking", true);
     } else if (event.type === "thought") {
-      if (event.new || !thought) {
-        if (thoughtNew) renderMarkdown(thought, thoughtText);
-        [thought, thoughtText] = [box.thought(), ""];
+      if (event.new || !writeThought) {
+        if (thoughtNew) writeThought(thoughtText);
+        [writeThought, thoughtText] = [growing(box.thought()), ""];
       }
       thoughtText += event.text;
       thoughtNew = true;
@@ -758,6 +829,11 @@ async function loadMessages(id, error = "") {
   const chat = await api("GET", `chats/${id}`);
   if (view !== state.view) return null;
   const follow = nearBottom();
+  const before = new Map(state.messages.filter((m) => m.id).map((m) => [m.id, m]));
+  chat.messages = chat.messages.map((m) => {
+    const old = before.get(m.id);
+    return old && JSON.stringify(old) === JSON.stringify(m) ? old : m;
+  });
   state.chat = chat;
   const kept = error && chat.messages.at(-1)?.error !== error;
   state.messages = kept ? [...chat.messages, { role: "assistant", error }] : chat.messages;
@@ -848,6 +924,13 @@ const submit = guard(async () => {
 });
 
 // What the next message makes: its icon, name and what to write in the box.
+const CREATE = {
+  image: ["image", "Picture", "Describe the image you want"],
+  instagram: ["spark", "Instagram post", "What is the post about? You can attach your photo"],
+  whatsapp: ["tone", "WhatsApp message", "Who is it for, and what should it say?"],
+  email: ["mail", "Email", "Who is it for, and what should it say?"],
+  ideas: ["idea", "Fresh ideas", "What do you need ideas for?"],
+};
 const MAKERS = {
   quiz: ["quiz", "Quiz", "What should the quiz be about? You can attach notes"],
   flashcards: ["cards", "Flashcards", "What do you want to learn? You can attach notes"],
@@ -858,11 +941,12 @@ const MAKERS = {
 
 function setMake(make, hint) {
   state.make = make;
-  const maker = MAKERS[make];
-  $("make-image").setAttribute("aria-pressed", String(make === "image"));
-  $("learn").setAttribute("aria-pressed", String(Boolean(maker)));
-  $("learn").replaceChildren(icon(maker ? maker[0] : "learn"), el("span", {}, maker ? maker[1] : "Learn"));
-  $("input").placeholder = hint || maker?.[2] || (make ? "Describe the image you want" : "Message Anu");
+  for (const [id, sign, name, makers] of [["create", "spark", "Create", CREATE], ["learn", "learn", "Learn", MAKERS]]) {
+    const maker = makers[make];
+    $(id).setAttribute("aria-pressed", String(Boolean(maker)));
+    $(id).replaceChildren(icon(maker ? maker[0] : sign), el("span", {}, maker ? maker[1] : name));
+  }
+  $("input").placeholder = hint || (CREATE[make] || MAKERS[make])?.[2] || "Message Anu";
   if (!make) showHint();
 }
 
@@ -1744,12 +1828,12 @@ const IDEAS = [ // title, message, what /me must report for it to work, and what
   ["Create an image", "A cosy tea stall in the hills at sunrise, watercolour style.", "images", "image"],
   ["Find a flight", "Find the cheapest flight from Delhi to Mumbai next Friday.", "live_prices"],
   ["Quiz me", "The solar system, for class 8.", "", "quiz"],
-  ["Draw a flowchart", "How to check whether a number is prime.", "", "flowchart"],
+  ["Make a post", "Instagram post for my tea café: ginger chai and samosas on a rainy evening.", "", "instagram"],
   ["Help me code", "Write a Python function that finds duplicate files in a folder."],
   ["Track a stock", "Track the Infosys share price every hour and alert me if it moves more than 2% in a day."],
 ];
 
-const IDEA_ICONS = { "Create an image": "image", "Find a flight": "search", "Quiz me": "quiz", "Draw a flowchart": "flow", "Help me code": "file", "Track a stock": "clock" };
+const IDEA_ICONS = { "Create an image": "image", "Find a flight": "search", "Quiz me": "quiz", "Make a post": "spark", "Help me code": "file", "Track a stock": "clock" };
 
 function greeting(name) {
   const hour = new Date().getHours();
@@ -1759,8 +1843,8 @@ function greeting(name) {
 
 /** Anu's own models, then the one picked for each key the user added. */
 function fillModels() {
-  const name = (m) => (m === "openrouter/free" ? "Anu (free)" : m.split("/").pop());
-  const all = [...state.me.models.map((id) => ({ id, label: name(id) })), ...state.me.own_models];
+  const name = (m, i) => (!i ? "Anu" : m === "openrouter/free" ? "Any free model" : m.split("/").pop().replace(":free", " (free)"));
+  const all = [...state.me.models.map((id, i) => ({ id, label: name(id, i) })), ...state.me.own_models];
   $("model").replaceChildren(...all.map((m) => el("option", { value: m.id }, m.label)));
   if (all.some((m) => m.id === localStorage.model)) $("model").value = localStorage.model;
   $("notice").hidden = state.me.model_ready;
@@ -1771,7 +1855,6 @@ async function loadMe() {
   const name = state.me.name.split(" ")[0];
   $("account-name").textContent = state.me.name || state.me.email;
   $("greeting").textContent = greeting(name);
-  $("make-image").hidden = !state.me.images;
   drawStyle();
   $("ideas").replaceChildren(...IDEAS.filter(([, , needs]) => !needs || state.me[needs]).map(([title, text, , make]) =>
     el("button", { type: "button", onclick: () => {
@@ -1830,18 +1913,16 @@ function setup() {
   setupMic();
   setupVoice();
   setupQuoting();
-  $("make-image").addEventListener("click", () => {
-    setMake(state.make === "image" ? "" : "image");
-    $("input").focus();
-  });
-  $("learn").addEventListener("click", () => {
-    if (!$("menu").hidden) return void ($("menu").hidden = true);
-    const pick = (make) => () => { setMake(make); $("input").focus(); };
-    openMenu($("learn"), [
-      ...Object.entries(MAKERS).map(([make, [sign, label]]) => [sign, label, pick(make)]),
-      ...(state.make in MAKERS ? [["close", "Back to normal chat", pick("")]] : []),
-    ]);
-  });
+  for (const [id, makers] of [["create", CREATE], ["learn", MAKERS]]) {
+    $(id).addEventListener("click", () => {
+      if (!$("menu").hidden) return void ($("menu").hidden = true);
+      const pick = (make) => () => { setMake(make); $("input").focus(); };
+      openMenu($(id), [
+        ...Object.entries(makers).filter(([make]) => make !== "image" || state.me.images).map(([make, [sign, label]]) => [sign, label, pick(make)]),
+        ...(state.make in makers ? [["close", "Back to normal chat", pick("")]] : []),
+      ]);
+    });
+  }
 
   $("style").addEventListener("click", () => {
     if (!$("menu").hidden) return void ($("menu").hidden = true);
@@ -1908,7 +1989,7 @@ function setup() {
   let timer;
   $("search").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(loadChats, 250); });
   addEventListener("click", (event) => {
-    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu, #learn, #style, [aria-label='Download this reply']")) $("menu").hidden = true;
+    if (!$("menu").hidden && !event.target.closest("#menu, [aria-label^='Options for'], #chat-menu, #create, #learn, #style, [aria-label='Download this reply']")) $("menu").hidden = true;
   });
   addEventListener("popstate", route);
   addEventListener("keydown", (event) => {

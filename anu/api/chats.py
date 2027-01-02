@@ -19,7 +19,7 @@ from anu.api.deps import Me, Svc, chat_dict, check_project, own_chat, router
 from anu.core.db import Conversation, File, Message
 from anu.core.limits import Overloaded, rate_limit
 from anu.services import plans
-from anu.services.study import CARDS, as_markdown
+from anu.services.makers import CARDS, MAKERS, as_markdown
 
 
 @router.get("/chats")
@@ -136,7 +136,7 @@ class RunBody(BaseModel):
     files: list[str] = Field([], max_length=10)
     message_id: str = ""
     model: str | None = None
-    make: Literal["", "image", "quiz", "flashcards", "flowchart", "match", "guess"] = ""
+    make: Literal["", "image", *MAKERS] = ""
 
 
 @router.post("/chats/{chat_id}/run")
@@ -237,8 +237,8 @@ async def export_chat(chat_id: str, user: Me, svc: Svc):
     parts = [f"# {chat['title']}"]
     for m in chat["messages"]:
         pictures = [f"[Image: {c['name']}]" for c in m["cards"] if c["type"] == "image"]
-        study_cards = [as_markdown(c) for c in m["cards"] if c["type"] in CARDS]
-        whole = [f"**{names[m['role']]}**", m["content"], *pictures, *study_cards]
+        made = [as_markdown(c) for c in m["cards"] if c["type"] in CARDS]
+        whole = [f"**{names[m['role']]}**", m["content"], *pictures, *made]
         parts.append("\n\n".join(whole))
     name = quote(re.sub(r"[^\w -]", "", chat["title"]).strip() or "chat")
     return PlainTextResponse(

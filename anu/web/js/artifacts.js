@@ -11,7 +11,7 @@ const KINDS = {
 export const FORMATS = { pdf: "PDF", docx: "Word", xlsx: "Excel", md: "Markdown", html: "HTML", code: "File" };
 const ENDINGS = { python: "py", javascript: "js", typescript: "ts", java: "java", c: "c", cpp: "cpp", sql: "sql", css: "css", json: "json", bash: "sh" };
 
-function download(blob, name) {
+export function download(blob, name) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
   link.download = name;

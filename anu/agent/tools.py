@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import operator
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -21,13 +22,14 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select, update
 
+from anu import prompts
 from anu.agent import memory
 from anu.agent.artifacts import ArtifactArgs, create_artifact
 from anu.agent.plain import clean_card
 from anu.commerce.catalog import CATEGORIES
 from anu.commerce.orders import IST, CommerceError
 from anu.core.db import Conversation, McpAction, Task, User, now
-from anu.services import flights, live, study
+from anu.services import create, flights, live, makers, study
 from anu.services.files import FileError
 from anu.services.images import ImageArgs, ImageError, create_image
 
@@ -54,7 +56,7 @@ class RunContext:
     vision: bool = False
     picture_text: bool = False  # OCR found text in a picture of this chat
     asked: str = ""  # the user's latest message
-    make: str = ""  # "image" or a key of study.MAKERS: the user chose what to make
+    make: str = ""  # "image" or a key of makers.MAKERS: the user chose what to make
     documents: list = field(default_factory=list)
     text: str = ""
     cards: list = field(default_factory=list)
@@ -109,13 +111,16 @@ class RunContext:
 @dataclass
 class Tool:
     name: str
-    description: str
     label: str
     run: Callable[[RunContext, Any], Awaitable[Any]]
     args: type[BaseModel] | None = None
     schema: dict | None = None
     parallel: bool = False  # read-only, so safe to run alongside others
     untrusted: bool = False  # returns text the user did not write
+    description: str = ""  # from prompts/tools/ unless the tool brings its own
+
+    def __post_init__(self):
+        self.description = self.description or prompts.load(f"tools/{self.name}")
 
     def spec(self) -> dict:
         schema = self.schema or self.args.model_json_schema()
@@ -234,11 +239,18 @@ async def tavily(ctx, path: str, body: dict, seconds: int) -> dict:
 async def google_search(ctx, a: SearchArgs) -> dict:
     """Web search through SerpApi, for when there is no Tavily key."""
     query = " ".join(a.query.split())
+    # The light versions answer in half the time, and their news has summaries.
     if a.news:
-        data = await live.serp(ctx, "google_news", 300, q=f"{query} when:{a.days}d")
+        span = next((s for d, s in ((1, "d"), (7, "w"), (31, "m")) if a.days <= d), "y")
+        data = await live.serp(
+            ctx, "google_news_light", 300, q=query, tbs=f"qdr:{span}"
+        )
         found, answer = data.get("news_results", []), None
     else:
-        data = await live.serp(ctx, "google", 900, q=query)
+        try:
+            data = await live.serp(ctx, "google_light", 900, q=query)
+        except live.LiveError:
+            data = await live.serp(ctx, "google", 900, q=query)
         found = data.get("organic_results", [])
         box = data.get("answer_box", {})
         answer = box.get("answer") or box.get("snippet")
@@ -257,7 +269,35 @@ async def google_search(ctx, a: SearchArgs) -> dict:
     }
 
 
+# Words that do not make a search a different one.
+SAME = set(
+    "a an the of in on for to and is are why what how when today now current latest "
+    "recent new news update updates stock share shares price prices rate movement "
+    "reason reasons analysis live india".split()
+)
+
+
+def words_in(query: str) -> set[str]:
+    return set(re.findall(r"[^\W_]+", query.casefold()))
+
+
+def searched(ctx, a: SearchArgs) -> bool:
+    """Models like to repeat a search in other words while the user waits."""
+    for call in ctx.calls:
+        if call["name"] != "web_search" or '"url"' not in call["result"]:
+            continue  # it found nothing, so another try is fair
+        before = words_in(str(call["args"].get("query", "")))
+        if before and words_in(a.query) - before <= SAME:
+            return True
+    return False
+
+
 async def web_search(ctx, a: SearchArgs):
+    if searched(ctx, a):
+        return (
+            "You already searched for this, and the results are above. Answer from "
+            "them now, or search for something that is really different."
+        )
     if not ctx.services.settings.tavily_api_key:
         return await google_search(ctx, a)
     body = {
@@ -530,7 +570,6 @@ def mcp_tool(name, server, tool) -> Tool:
 
 CALCULATOR = Tool(
     "calculator",
-    "Work out an arithmetic expression exactly.",
     "Calculating",
     calculator,
     CalculatorArgs,
@@ -538,17 +577,12 @@ CALCULATOR = Tool(
 )
 REMEMBER = Tool(
     "remember",
-    "Save a lasting fact or preference about the user for future chats. Never "
-    "save passwords, card numbers or health details unless asked to.",
     "Saving to memory",
     remember,
     RememberArgs,
 )
 CREATE_TASK = Tool(
     "create_task",
-    "Schedule work for later or on repeat: reminders, daily briefings, and tracking "
-    "prices, stocks or news. For tracking, put the exact thing to check and when to "
-    "alert the user in the instruction.",
     "Scheduling a task",
     create_task,
     TaskArgs,
@@ -556,8 +590,6 @@ CREATE_TASK = Tool(
 AGENT_TOOLS = [
     Tool(
         "search_catalog",
-        "Find things to buy or book: groceries, health, fashion, electronics, home, "
-        "flights, trains, hotels, cabs, dining, events, doctors, home services.",
         "Searching the shop",
         search_catalog,
         CatalogArgs,
@@ -565,7 +597,6 @@ AGENT_TOOLS = [
     ),
     Tool(
         "view_cart",
-        "Show the shopping cart.",
         "Opening the cart",
         view_cart,
         NoArgs,
@@ -573,22 +604,18 @@ AGENT_TOOLS = [
     ),
     Tool(
         "update_cart",
-        "Set how many of an item are in the cart. 0 removes it.",
         "Updating the cart",
         update_cart,
         LineArgs,
     ),
     Tool(
         "place_order",
-        "Prepare an order or booking for the given lines or the cart. The user "
-        "confirms it on a card unless their autopay limits allow it.",
         "Preparing the order",
         place_order,
         OrderArgs,
     ),
     Tool(
         "list_orders",
-        "Show the user's recent orders and bookings.",
         "Checking orders",
         list_orders,
         NoArgs,
@@ -598,7 +625,6 @@ AGENT_TOOLS = [
 WEB_TOOLS = [
     Tool(
         "web_search",
-        "Search the web for current information, or recent news with news=true.",
         "Searching the web",
         web_search,
         SearchArgs,
@@ -607,7 +633,6 @@ WEB_TOOLS = [
     ),
     Tool(
         "read_page",
-        "Read the text of one web page, such as a product or news page.",
         "Reading a page",
         read_page,
         PageArgs,
@@ -618,7 +643,6 @@ WEB_TOOLS = [
 LIVE_TOOLS = [
     Tool(
         "stock_price",
-        "Current price of a share or index. Indian listings are preferred.",
         "Checking the market",
         live.stock_price,
         live.StockArgs,
@@ -626,7 +650,6 @@ LIVE_TOOLS = [
     ),
     Tool(
         "weather",
-        "Current weather and a 7-day forecast.",
         "Checking the weather",
         live.weather,
         live.PlaceArgs,
@@ -634,7 +657,6 @@ LIVE_TOOLS = [
     ),
     Tool(
         "convert_currency",
-        "Convert money at today's reference rate.",
         "Checking exchange rates",
         live.convert_currency,
         live.CurrencyArgs,
@@ -642,9 +664,6 @@ LIVE_TOOLS = [
     ),
     Tool(
         "booking_link",
-        "Use when the user wants to book a flight, train or bus ticket. Ask for any "
-        "missing city, date or passenger count first. Gives the page where they book "
-        "and pay. Never say a ticket is booked.",
         "Preparing your booking",
         live.booking_link,
         live.TripArgs,
@@ -652,10 +671,6 @@ LIVE_TOOLS = [
 ]
 FLIGHT_TOOL = Tool(
     "search_flights",
-    "Use when the user wants to book a flight, instead of booking_link. Test mode. "
-    "City names are enough: never ask for airport codes. Ask only for a missing "
-    "city or date, and assume one adult if not said. "
-    "Never ask for passenger details, and never say a flight is booked.",
     "Searching flights",
     flights.search_flights,
     flights.FlightArgs,
@@ -663,9 +678,6 @@ FLIGHT_TOOL = Tool(
 
 PICTURE_TOOL = Tool(
     "show_images",
-    "Show real pictures from a Google image search with your reply. Use it when the "
-    "thing asked about is easier to understand when seen: a product, place, animal, "
-    "plant, landmark, machine or body part. Not for private people.",
     "Finding pictures",
     live.show_images,
     live.PicturesArgs,
@@ -674,7 +686,6 @@ PICTURE_TOOL = Tool(
 PRICE_TOOLS = [
     Tool(
         "product_prices",
-        "Live prices for a product across online shops in India.",
         "Comparing shop prices",
         live.product_prices,
         live.ProductArgs,
@@ -683,7 +694,6 @@ PRICE_TOOLS = [
     ),
     Tool(
         "hotel_prices",
-        "Live hotel prices per night for given dates.",
         "Comparing hotels",
         live.hotel_prices,
         live.HotelArgs,
@@ -692,7 +702,6 @@ PRICE_TOOLS = [
     ),
     Tool(
         "flight_prices",
-        "Live one-way flight prices for a date.",
         "Comparing flights",
         live.flight_prices,
         live.FlightArgs,
@@ -702,7 +711,6 @@ PRICE_TOOLS = [
 ]
 DOCUMENT_TOOL = Tool(
     "search_documents",
-    "Search the user's uploaded documents.",
     "Reading documents",
     search_documents,
     QueryArgs,
@@ -713,11 +721,6 @@ DOCUMENT_TOOL = Tool(
 
 IMAGE_TOOL = Tool(
     "create_image",
-    "Draw a picture, or change the newest one in this chat. Use it only when the user "
-    "wants an image. If they want questions or confirmation first, ask and wait. "
-    "You have never seen them, so ask how they look before drawing them. "
-    "Never for sexual images, or for ones that could mislead people "
-    "about a real person.",
     "Creating the image",
     create_image,
     ImageArgs,
@@ -726,41 +729,53 @@ IMAGE_TOOL = Tool(
 STUDY_TOOLS = [
     Tool(
         "make_quiz",
-        "Show an interactive quiz. Use it whenever the user wants to be tested.",
         "Writing the quiz",
         study.make_quiz,
         study.QuizArgs,
     ),
     Tool(
         "make_flashcards",
-        "Show flashcards to learn from.",
         "Writing the flashcards",
         study.make_flashcards,
         study.FlashcardArgs,
     ),
     Tool(
         "make_flowchart",
-        "Draw a flowchart of a process, algorithm or decision.",
         "Drawing the flowchart",
         study.make_flowchart,
         study.FlowchartArgs,
     ),
     Tool(
         "make_game",
-        "Show a small learning game built from terms and their meanings.",
         "Making the game",
         study.make_game,
         study.GameArgs,
+    ),
+]
+CREATE_TOOLS = [
+    Tool(
+        "make_post",
+        "Designing the post",
+        create.make_post,
+        create.PostArgs,
+    ),
+    Tool(
+        "write_messages",
+        "Writing the message",
+        create.write_messages,
+        create.MessageArgs,
+    ),
+    Tool(
+        "give_ideas",
+        "Looking for fresh ideas",
+        create.give_ideas,
+        create.IdeasArgs,
     ),
 ]
 
 
 ARTIFACT_TOOL = Tool(
     "create_artifact",
-    "Make a document, spreadsheet, web page or program the user can keep and download "
-    "as PDF, Word or Excel. Use it when they ask for a file or something to keep, "
-    "such as a resume, letter, report or budget sheet. To change one, call it again "
-    "with the whole new content.",
     "Making your file",
     create_artifact,
     ArtifactArgs,
@@ -769,11 +784,12 @@ ARTIFACT_TOOL = Tool(
 
 def tools_for(ctx: RunContext) -> dict[str, Tool]:
     if ctx.make:
-        name = study.MAKERS[ctx.make][0] if ctx.make != "image" else IMAGE_TOOL.name
-        return {t.name: t for t in (IMAGE_TOOL, *STUDY_TOOLS) if t.name == name}
+        name = makers.MAKERS[ctx.make] if ctx.make != "image" else IMAGE_TOOL.name
+        every = (IMAGE_TOOL, *STUDY_TOOLS, *CREATE_TOOLS)
+        return {t.name: t for t in every if t.name == name}
     tools = [CALCULATOR, REMEMBER, *LIVE_TOOLS]
     if not ctx.background:
-        tools += [CREATE_TASK, ARTIFACT_TOOL, *STUDY_TOOLS]
+        tools += [CREATE_TASK, ARTIFACT_TOOL, *STUDY_TOOLS, *CREATE_TOOLS]
         if ctx.services.settings.anu_image_model != "off":
             tools.append(IMAGE_TOOL)
     settings = ctx.services.settings

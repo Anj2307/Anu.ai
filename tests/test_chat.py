@@ -104,6 +104,7 @@ async def test_only_usable_tools_are_offered(client, llm, settings):
     always = {"calculator", "remember", "create_task"}
     always |= {"stock_price", "weather", "convert_currency", "create_image"}
     always |= {"create_artifact", "booking_link"}
+    always |= {"make_post", "write_messages", "give_ideas"}
     always |= {"make_quiz", "make_flashcards", "make_flowchart", "make_game"}
     assert set(llm.tools[-1]) == always
     assert "no web access" in llm.seen[-1][0].content

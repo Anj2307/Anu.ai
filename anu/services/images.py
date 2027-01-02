@@ -54,14 +54,18 @@ def file_name(prompt: str, mime: str) -> str:
     return f"{' '.join(words)[:60] or 'image'}.{mime.split('/')[1]}"
 
 
-async def newest_image(ctx) -> str:
+async def newest_file(ctx) -> File | None:
     async with ctx.services.db.read() as s:
-        file = await s.scalar(
+        return await s.scalar(
             select(File)
             .where(File.conversation_id == ctx.conversation_id, File.kind == "image")
             .order_by(File.created_at.desc())
             .limit(1)
         )
+
+
+async def newest_image(ctx) -> str:
+    file = await newest_file(ctx)
     uri = file and await ctx.services.files.data_uri(file.id, file.mime)
     if not uri:
         raise ImageError("There is no image in this chat to change.")
@@ -102,33 +106,29 @@ async def _paid(http, settings, prompt: str, shape: str, source: str) -> bytes:
     return base64.b64decode(reply.json()["data"][0]["b64_json"])
 
 
-async def create_image(ctx, a: ImageArgs) -> str:
+async def draw(ctx, prompt: str, shape: str, change_last: bool = False) -> File:
+    """Makes a picture and saves it in this chat."""
     settings = ctx.services.settings
-    if a.change_last and not settings.anu_image_model:
-        raise ImageError(
-            "The free image service cannot change an existing image. Describe the "
-            "whole picture to get a new one."
-        )
     try:
         await rate_limit(ctx.services.cache, "images", ctx.user.id, PER_HOUR, 3600)
     except HTTPException:
         raise ImageError(f"You can create {PER_HOUR} images an hour. Try again later.")
-    source = await newest_image(ctx) if a.change_last else ""
+    source = await newest_image(ctx) if change_last else ""
     transport = httpx.AsyncHTTPTransport(retries=2)  # only failed connections
     try:
         async with httpx.AsyncClient(
             timeout=TIMEOUT, transport=transport, follow_redirects=True
         ) as http:
             if settings.anu_image_model:
-                data = await _paid(http, settings, a.prompt, a.shape, source)
+                data = await _paid(http, settings, prompt, shape, source)
             else:
-                data = await _free(http, a.prompt, a.shape)
+                data = await _free(http, prompt, shape)
         kind, mime = detect("", data)
         if kind != "image" or len(data) > MAX_BYTES:
             raise ImageError("The image service sent something that is not an image.")
-        file = await ctx.services.files.save(
+        return await ctx.services.files.save(
             ctx.user.id,
-            file_name(a.prompt, mime),
+            file_name(prompt, mime),
             data,
             ctx.conversation_id,
             chunks=[],
@@ -150,5 +150,14 @@ async def create_image(ctx, a: ImageArgs) -> str:
     except FileError as exc:
         full = "storage" in str(exc)
         raise ImageError(str(exc) if full else "The image service sent a broken image.")
+
+
+async def create_image(ctx, a: ImageArgs) -> str:
+    if a.change_last and not ctx.services.settings.anu_image_model:
+        raise ImageError(
+            "The free image service cannot change an existing image. Describe the "
+            "whole picture to get a new one."
+        )
+    file = await draw(ctx, a.prompt, a.shape, a.change_last)
     ctx.card({"type": "image", "file": file.id, "name": file.name, "prompt": a.prompt})
     return "The image is ready and the user can see it. Do not link to it."

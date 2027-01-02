@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete
@@ -31,6 +32,16 @@ from anu.services.files import Files
 from anu.services.worker import Worker
 
 WEB = Path(__file__).parent / "web"
+
+
+class PageFiles(StaticFiles):
+    """Browsers check for a newer version each time, and get "not changed" if there is
+    none. Otherwise old and new scripts could mix after an update."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 @dataclass
@@ -112,9 +123,10 @@ def create_app(settings: Settings | None = None, llm=None) -> FastAPI:
     app.add_middleware(
         SecurityMiddleware, max_body=settings.max_upload_mb * 1024**2 + 100_000
     )
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=4)
     app.include_router(router)
     app.include_router(library_router)
-    app.mount("/static", StaticFiles(directory=WEB), name="static")
+    app.mount("/static", PageFiles(directory=WEB), name="static")
 
     @app.get("/")
     @app.get("/c/{_id}")
