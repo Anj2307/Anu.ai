@@ -1,10 +1,15 @@
 """Everything the user can pick to make in the Learn and Create menus."""
 
 from anu import prompts
-from anu.services import create, slides, study
+from anu.services import create, slides, study, themes
 
-CARDS = study.CARDS | create.CARDS | {"slides"}
-MAKERS = {**study.MAKERS, **create.MAKERS, "slides": "make_slides"}
+CARDS = study.CARDS | create.CARDS | {"slides", "theme"}
+MAKERS = {
+    **study.MAKERS,
+    **create.MAKERS,
+    "slides": "make_slides",
+    "theme": "make_theme",
+}
 # What the choice in the menu already decides, whatever the model says.
 FIXED = {"match": {"kind": "match"}, "guess": {"kind": "guess"}, **create.FIXED}
 
@@ -22,9 +27,9 @@ def instructions(make: str) -> str:
 
 def as_markdown(card: dict) -> str:
     """For downloaded chats."""
-    if card["type"] == "slides":
-        return slides.as_markdown(card)
-    return (study if card["type"] in study.CARDS else create).as_markdown(card)
+    kind = {"slides": slides, "theme": themes}.get(card["type"])
+    kind = kind or (study if card["type"] in study.CARDS else create)
+    return kind.as_markdown(card)
 
 
 def shareable(card: dict) -> dict:

@@ -16,6 +16,7 @@
   <link rel="modulepreload" href="/static/js/artifacts.js">
   <link rel="modulepreload" href="/static/js/create.js">
   <link rel="modulepreload" href="/static/js/slides.js">
+  <link rel="modulepreload" href="/static/js/seasons.js">
   <link rel="modulepreload" href="/static/js/design.js">
   <link rel="modulepreload" href="/static/js/learn.js">
   <link rel="modulepreload" href="/static/js/flights.js">
@@ -29,6 +30,7 @@
   <noscript>Anu.ai needs JavaScript.</noscript>
 
   <main id="auth" class="auth" hidden>
+    <div class="season" aria-hidden="true"></div>
     <form id="auth-form" class="auth-card">
       <img src="/static/icon.svg" alt="" width="44" height="44">
       <h1 id="auth-title">Sign in to Anu</h1>
@@ -70,6 +72,7 @@
     <div id="scrim" class="scrim" hidden></div>
 
     <main class="main">
+      <div class="season" id="season" aria-hidden="true"></div>
       <header class="top">
         <button class="icon" id="side-open" aria-label="Show sidebar" data-icon="panel"></button>
         <select id="model" aria-label="Model"></select>

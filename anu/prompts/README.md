@@ -21,6 +21,7 @@ it and restart Anu. No code is needed.
 | How creative posts, messages and ideas are | `tools/make_post.md`, `tools/write_messages.md`, `tools/give_ideas.md` |
 | Words that sound like an advert | `shared/plain_writing.md` |
 | How good presentations are | `tools/make_slides.md` |
+| How themes the user describes look | `tools/make_theme.md` |
 | How good documents and reports look | `tools/create_artifact.md` |
 | How rude "Rude and funny" is | `styles/rude.md` |
 | The suggestion behind the Tab key | `assistant/follow_up.md` |

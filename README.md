@@ -47,6 +47,8 @@ uvicorn --factory anu.app:create_app --host localhost --port 8000
 - Presentations: slides with charts, tables, big numbers and speaker notes. Edit them on the
   page, present full screen, or download a PowerPoint file in which everything stays editable
 - Creating images, free or with a paid OpenRouter model that can also change them
+- Seasons: snow in winter, petals in spring, rain in the monsoon and leaves in autumn on the
+  home page, for where you live. Or describe a look in your own words and Anu makes the theme
 - Memory: facts you mention about yourself are kept for later chats. See, delete or switch
   this off in Settings. Passwords, card and ID numbers are never kept
 - Web search (with a Tavily or SerpApi key) and an exact calculator

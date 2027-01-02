@@ -532,3 +532,49 @@ a.secondary { color: inherit; }
 .present:hover .bar { opacity: 1; }
 .present .bar button { color: #fff; }
 @media (hover: none) { .present .bar { opacity: .7; } }
+
+/* Seasons: a tint for the whole page, and something falling on the home and sign-in pages */
+:root[data-season=winter] { --glow-a: #4f9fd0; --glow-b: #9db8e8; --piece: #8fb9dd; }
+:root[data-season=spring] { --glow-a: #f08bb0; --glow-b: #8ccf7e; --piece: #f29bbb; }
+:root[data-season=summer] { --glow-a: #f7b733; --glow-b: #ff8f5a; --piece: #f5b82e; }
+:root[data-season=monsoon] { --glow-a: #3f8fb0; --glow-b: #4fb39a; --piece: #5b9dbd; }
+:root[data-season=autumn] { --glow-a: #e0803a; --glow-b: #c9a227; --piece: #d9772f; }
+.main, .auth { position: relative; isolation: isolate; }
+.season { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; container-type: size; }
+.season i { position: absolute; top: 0; width: var(--size); height: var(--size); opacity: var(--clear); animation: fall var(--time) linear var(--start) infinite; }
+.season b { display: block; width: 100%; height: 100%; background: var(--piece); }
+@keyframes fall { from { transform: translate3d(0, -40px, 0); } to { transform: translate3d(var(--drift), calc(100cqh + 40px), 0); } }
+@keyframes flutter { from { transform: translateX(-16px) rotate3d(1, .4, .2, 0deg); } to { transform: translateX(16px) rotate3d(1, .4, .2, 200deg); } }
+@keyframes twinkle { from { opacity: .1; transform: scale(.7); } to { opacity: var(--clear); transform: scale(1.1); } }
+.season[data-move=rise] i { animation-direction: reverse; }
+.season[data-move=twinkle] i { animation: twinkle var(--time) ease-in-out var(--start) infinite alternate; }
+.season:is([data-piece=petal], [data-piece=leaf], [data-piece=confetti]):not([data-move=twinkle]) b { animation: flutter var(--sway) ease-in-out infinite alternate; }
+[data-piece=dot] b { border-radius: 50%; background: radial-gradient(circle, var(--piece) 25%, transparent 72%); }
+[data-piece=glow] b { border-radius: 50%; background: radial-gradient(circle, var(--piece) 15%, transparent 70%); }
+[data-piece=petal] b { border-radius: 80% 8% 75% 20%; background: linear-gradient(135deg, color-mix(in srgb, var(--piece) 45%, #fff), var(--piece)); }
+[data-piece=leaf] b { border-radius: 4% 85% 10% 85%; background: linear-gradient(135deg, color-mix(in srgb, var(--piece) 65%, #ffd75e), var(--piece) 55%, color-mix(in srgb, var(--piece) 70%, #5a1d08)); }
+[data-piece=rain] i { width: 1.5px; }
+[data-piece=rain] b { background: linear-gradient(transparent, var(--piece)); transform: rotate(4deg); }
+[data-piece=bubble] b { border-radius: 50%; border: 1.5px solid var(--piece); background: radial-gradient(circle at 32% 30%, color-mix(in srgb, var(--piece) 60%, transparent), transparent 45%); }
+[data-piece=star] b { clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+[data-piece=heart] b { clip-path: polygon(50% 92%, 12% 56%, 4% 38%, 8% 20%, 22% 10%, 38% 13%, 50% 27%, 62% 13%, 78% 10%, 92% 20%, 96% 38%, 88% 56%); }
+[data-piece=flake] b { clip-path: polygon(46% 0, 54% 0, 54% 43%, 91% 21%, 95% 29%, 58% 50%, 95% 71%, 91% 79%, 54% 57%, 54% 100%, 46% 100%, 46% 57%, 9% 79%, 5% 71%, 42% 50%, 5% 29%, 9% 21%, 46% 43%); }
+[data-piece=confetti] i { height: calc(var(--size) * .5); }
+[data-piece=confetti] i:nth-child(3n) b { background: var(--glow-a); }
+[data-piece=confetti] i:nth-child(3n + 1) b { background: var(--glow-b); }
+.still .season :is(i, b) { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .season { display: none; } }
+/* On a dark page snow is white. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light])[data-season=winter] { --piece: #e6f1fb; } }
+:root[data-theme=dark][data-season=winter] { --piece: #e6f1fb; }
+
+/* A look the user described, before it is used */
+.look { position: relative; isolation: isolate; display: grid; grid-template-columns: 120px 1fr; min-height: 230px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); color: var(--ink); font-size: 14px;
+  background: radial-gradient(70% 90% at 90% -10%, color-mix(in srgb, var(--glow-a) 22%, transparent), transparent 75%), radial-gradient(60% 80% at 15% 110%, color-mix(in srgb, var(--glow-b) 18%, transparent), transparent 75%), var(--bg); }
+.look-side { display: grid; gap: 10px; align-content: start; padding: 16px; background: var(--side); border-right: 1px solid var(--line); }
+.look-side span, .look-main p span { color: var(--soft); }
+.look-main { display: grid; gap: 14px; align-content: center; justify-items: start; padding: 20px; }
+.look-main p { margin: 0; }
+.look-ask { justify-self: end; padding: 8px 14px; border-radius: 16px 16px 5px 16px; background: var(--bubble); }
+.look-go { padding: 7px 18px; border-radius: 10px; font-weight: 600; background: linear-gradient(135deg, var(--brand), var(--brand-2)); color: var(--on-brand); }
+.theme .row { margin-top: 14px; }

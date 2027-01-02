@@ -50,6 +50,10 @@ GROUPS = [
         r"ppt|power ?point|slide|deck\b|presentation|pitch|keynote|seminar",
     ),
     (
+        ("make_theme",),
+        r"theme|skin\b|colou?r scheme|appearance|look of (?:anu|this|the app)",
+    ),
+    (
         ("create_artifact",),
         r"document|pdf|word|excel|sheet|file|resume|cv\b|letter|report|table|plan|"
         r"code|program|script|page|website|app\b|write|draft|make|create|build|"

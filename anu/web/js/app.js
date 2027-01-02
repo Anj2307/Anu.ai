@@ -4,6 +4,7 @@ import { artifactCard, closePanel, exportAs, FORMATS } from "./artifacts.js";
 import { learnCard } from "./learn.js";
 import { createCard, CREATED } from "./create.js";
 import { flightsCard } from "./flights.js";
+import { ownLook, SEASONS, seasonNow, showLook } from "./seasons.js";
 import { usagePanel } from "./usage.js";
 import { modelsPanel } from "./keys.js";
 import { checkReview, openReview } from "./review.js";
@@ -55,6 +56,7 @@ const PATHS = {
   game: "M8 7h8a5 5 0 0 1 5 6l-1 4c-1 2-3 1-4-1l-1-1H9l-1 1c-1 2-3 3-4 1l-1-4a5 5 0 0 1 5-6zM8 10v3M6.5 11.5h3M16 11.5h.01",
   tone: "M4 5h16v11H11l-5 4v-4H4zM9 9.5h.01M15 9.5h.01M9 12.5c2 1.5 4 1.5 6 0",
   letters: "M5 7V5h14v2M12 5v14M9 19h6",
+  palette: "M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3-1-2 0-3 2-3h3c2 0 3-1 3-3 0-5-4-9-9-9zM7.5 12h.01M9 8h.01M14 7h.01M17 10.5h.01",
   slides: "M3 4h18M4 4v11h16V4M12 15v3M8 21l4-3 4 3M8 12v-2M12 12V8M16 12V9",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15 9h.01",
 };
@@ -464,7 +466,7 @@ function drawMessages() {
   nodes.forEach((node, i) => { if (list.childNodes[i] !== node) list.insertBefore(node, list.childNodes[i] || null); });
   while (list.childNodes.length > nodes.length) list.lastChild.remove();
   const empty = !state.messages.length && !live;
-  $("welcome").hidden = !empty || Boolean(state.project);
+  $("welcome").hidden = $("season").hidden = !empty || Boolean(state.project);
   $("project").hidden = !empty || !state.project;
   const inside = state.projects.find((p) => p.id === state.chat?.project_id);
   $("crumb").hidden = empty || !inside;
@@ -932,6 +934,7 @@ const CREATE = {
   whatsapp: ["tone", "WhatsApp message", "Who is it for, and what should it say?"],
   email: ["mail", "Email", "Who is it for, and what should it say?"],
   ideas: ["idea", "Fresh ideas", "What do you need ideas for?"],
+  theme: ["palette", "Theme for Anu", "Describe the look, such as: a quiet night sky over the hills"],
 };
 const MAKERS = {
   quiz: ["quiz", "Quiz", "What should the quiz be about? You can attach notes"],
@@ -1407,7 +1410,11 @@ const openSettings = guard(async (tab) => {
 
   const theme = el("select", {}, ["system", "light", "dark"].map((t) => el("option", { value: t }, t[0].toUpperCase() + t.slice(1))));
   theme.value = localStorage.theme || "system";
-  theme.addEventListener("change", () => { localStorage.theme = theme.value; applyTheme(); });
+  theme.addEventListener("change", () => { localStorage.theme = theme.value; if (localStorage.season === "mine") localStorage.season = season.value = "auto"; showLook(); });
+  const looks = { ...SEASONS, auto: `Automatic (${seasonNow()} now)`, ...(ownLook() ? { mine: `My look: ${ownLook().title}` } : {}) };
+  const season = el("select", {}, Object.entries(looks).map(([value, name]) => el("option", { value }, name)));
+  season.value = localStorage.season in looks ? localStorage.season : "auto";
+  season.addEventListener("change", () => { localStorage.season = season.value; showLook(); });
   const voices = canSpeak ? speechSynthesis.getVoices() : [];
   const voice = el("select", {}, el("option", { value: "" }, "Automatic"), voices.map((v) =>
     el("option", { value: v.voiceURI }, `${v.name}${v.localService ? "" : " (online)"}`)));
@@ -1531,7 +1538,7 @@ const openSettings = guard(async (tab) => {
   }) }, "Install Anu as an app")) : "";
 
   const pages = {
-    General: [el("section", {}, el("label", {}, "Theme", theme), voices.length ? el("label", {}, "Voice", voice) : "",
+    General: [el("section", {}, el("label", {}, "Theme", theme), el("label", {}, "Season or your own look", season, el("small", {}, "Create > Theme for Anu makes one from your description. The movement stops by itself on a slow device or a low battery.")), voices.length ? el("label", {}, "Voice", voice) : "",
       $("mic").hidden ? "" : el("label", {}, "Language you dictate in", dictation), notifications, install)],
     Personalise: [el("section", {}, profile)],
     Memory: [memory],
@@ -1682,12 +1689,6 @@ function deleteAccount() {
         await api("POST", "me/delete", { password: input.value });
         location.href = "/";
       }) }, "Delete everything")));
-}
-
-function applyTheme() {
-  const theme = localStorage.theme;
-  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-  else delete document.documentElement.dataset.theme;
 }
 
 // ---- dictation ----
@@ -1893,7 +1894,7 @@ function route() {
 async function showShared(id) {
   $("app").hidden = false;
   $("app").classList.add("closed");
-  for (const part of ["side-open", "model", "bottom", "welcome"]) $(part).hidden = true;
+  for (const part of ["side-open", "model", "bottom", "welcome", "season"]) $(part).hidden = true;
   try {
     const chat = await api("GET", `shared/${encodeURIComponent(id)}`);
     document.title = `${chat.title} - Anu`;
@@ -1907,7 +1908,7 @@ async function showShared(id) {
 function setup() {
   addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.install = event; });
   document.querySelectorAll("[data-icon]").forEach((node) => node.append(icon(node.dataset.icon)));
-  applyTheme();
+  showLook();
   const [, kind, id] = location.pathname.split("/");
   if (kind === "share") return showShared(id);
   const came = location.hash;

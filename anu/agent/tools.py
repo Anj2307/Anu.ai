@@ -29,7 +29,7 @@ from anu.agent.plain import clean_card
 from anu.commerce.catalog import CATEGORIES
 from anu.commerce.orders import IST, CommerceError
 from anu.core.db import Conversation, McpAction, Task, User, now
-from anu.services import create, flights, live, makers, slides, study
+from anu.services import create, flights, live, makers, slides, study, themes
 from anu.services.files import FileError
 from anu.services.images import ImageArgs, ImageError, create_image
 
@@ -777,6 +777,12 @@ CREATE_TOOLS = [
         "Making the slides",
         slides.make_slides,
         slides.SlidesArgs,
+    ),
+    Tool(
+        "make_theme",
+        "Mixing the colours",
+        themes.make_theme,
+        themes.ThemeArgs,
     ),
 ]
 
