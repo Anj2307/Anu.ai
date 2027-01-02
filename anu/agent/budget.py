@@ -46,6 +46,10 @@ GROUPS = [
         r"unique|campaign|gift|sujha",
     ),
     (
+        ("make_slides",),
+        r"ppt|power ?point|slide|deck\b|presentation|pitch|keynote|seminar",
+    ),
+    (
         ("create_artifact",),
         r"document|pdf|word|excel|sheet|file|resume|cv\b|letter|report|table|plan|"
         r"code|program|script|page|website|app\b|write|draft|make|create|build|"

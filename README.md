@@ -44,6 +44,8 @@ uvicorn --factory anu.app:create_app --host localhost --port 8000
   just before you would forget them
 - Create menu: Instagram posts and carousels in six looks, words on your own photo, WhatsApp
   messages, emails and fresh ideas. You change, save and send them; Anu never posts for you
+- Presentations: slides with charts, tables, big numbers and speaker notes. Edit them on the
+  page, present full screen, or download a PowerPoint file in which everything stays editable
 - Creating images, free or with a paid OpenRouter model that can also change them
 - Memory: facts you mention about yourself are kept for later chats. See, delete or switch
   this off in Settings. Passwords, card and ID numbers are never kept

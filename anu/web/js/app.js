@@ -55,6 +55,7 @@ const PATHS = {
   game: "M8 7h8a5 5 0 0 1 5 6l-1 4c-1 2-3 1-4-1l-1-1H9l-1 1c-1 2-3 3-4 1l-1-4a5 5 0 0 1 5-6zM8 10v3M6.5 11.5h3M16 11.5h.01",
   tone: "M4 5h16v11H11l-5 4v-4H4zM9 9.5h.01M15 9.5h.01M9 12.5c2 1.5 4 1.5 6 0",
   letters: "M5 7V5h14v2M12 5v14M9 19h6",
+  slides: "M3 4h18M4 4v11h16V4M12 15v3M8 21l4-3 4 3M8 12v-2M12 12V8M16 12V9",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15 9h.01",
 };
 
@@ -927,6 +928,7 @@ const submit = guard(async () => {
 const CREATE = {
   image: ["image", "Picture", "Describe the image you want"],
   instagram: ["spark", "Instagram post", "What is the post about? You can attach your photo"],
+  slides: ["slides", "Presentation", "What is it about, who is it for, and how many slides?"],
   whatsapp: ["tone", "WhatsApp message", "Who is it for, and what should it say?"],
   email: ["mail", "Email", "Who is it for, and what should it say?"],
   ideas: ["idea", "Fresh ideas", "What do you need ideas for?"],
@@ -1829,11 +1831,11 @@ const IDEAS = [ // title, message, what /me must report for it to work, and what
   ["Find a flight", "Find the cheapest flight from Delhi to Mumbai next Friday.", "live_prices"],
   ["Quiz me", "The solar system, for class 8.", "", "quiz"],
   ["Make a post", "Instagram post for my tea café: ginger chai and samosas on a rainy evening.", "", "instagram"],
-  ["Help me code", "Write a Python function that finds duplicate files in a folder."],
+  ["Make slides", "A 7-slide presentation for my college class on how UPI changed small shops in India.", "", "slides"],
   ["Track a stock", "Track the Infosys share price every hour and alert me if it moves more than 2% in a day."],
 ];
 
-const IDEA_ICONS = { "Create an image": "image", "Find a flight": "search", "Quiz me": "quiz", "Make a post": "spark", "Help me code": "file", "Track a stock": "clock" };
+const IDEA_ICONS = { "Create an image": "image", "Find a flight": "search", "Quiz me": "quiz", "Make a post": "spark", "Make slides": "slides", "Track a stock": "clock" };
 
 function greeting(name) {
   const hour = new Date().getHours();

@@ -2,10 +2,11 @@
 
 import { download } from "./artifacts.js";
 import { COLOURS, drawPost, loadPicture, LOOKS, SHAPES } from "./design.js";
+import { slides } from "./slides.js";
 
 const kept = new Map(); // card id -> what the user changed, until the page reloads
-const VIEWS = { post, messages, ideas };
-const SIGNS = { post: "image", messages: "tone", ideas: "idea" };
+const VIEWS = { post, messages, ideas, slides };
+const SIGNS = { post: "image", messages: "tone", ideas: "idea", slides: "slides" };
 export const CREATED = new Set(Object.keys(VIEWS));
 
 export function createCard(card, ui) {
