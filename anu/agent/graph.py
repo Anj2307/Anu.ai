@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 from datetime import datetime
 from typing import Annotated, TypedDict
@@ -16,7 +17,7 @@ from pydantic import ValidationError
 
 from anu import prompts
 from anu.agent import budget, styles
-from anu.agent.llm import LLMError, Offline, text_of, thought_of
+from anu.agent.llm import QUICK, LLMError, Offline, text_of, thought_of
 from anu.agent.plain import no_dashes, settled, split_next
 from anu.agent.tools import RunContext, tools_for
 from anu.commerce.orders import IST
@@ -152,6 +153,13 @@ def reminded(messages: list) -> list:
     return out
 
 
+SMALL_TALK = re.compile(
+    r"(hi+|hey+|hello|hola|namaste|namaskar|good (morning|afternoon|evening|night)|"
+    r"thanks?|thank you|ok(ay)?|bye|how are you|kaise ho|kya haal)\b[^\d]{0,40}",
+    re.I,
+)
+
+
 async def call_model(state: State, runtime: Runtime[RunContext]):
     ctx = runtime.context
     ctx.emit({"type": "status", "text": "Thinking"})
@@ -185,6 +193,8 @@ async def call_model(state: State, runtime: Runtime[RunContext]):
     sent_messages = state["messages"]
     if not ctx.background:
         sent_messages = reminded(sent_messages)
+    if SMALL_TALK.fullmatch(ctx.asked.strip()):
+        QUICK.set(True)  # a greeting needs no thinking; this lasts for this step only
     async for chunk in ask(sent_messages, specs, ctx):
         whole = chunk if whole is None else whole + chunk
         if text := text_of(chunk):

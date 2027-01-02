@@ -287,7 +287,8 @@ def searched(ctx, a: SearchArgs) -> bool:
         if call["name"] != "web_search" or '"url"' not in call["result"]:
             continue  # it found nothing, so another try is fair
         before = words_in(str(call["args"].get("query", "")))
-        if before and words_in(a.query) - before <= SAME:
+        date = words_in(f"{datetime.now(IST):%d %B %b %Y} {datetime.now(IST).day}")
+        if before and words_in(a.query) - before <= SAME | date:
             return True
     return False
 

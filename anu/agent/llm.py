@@ -3,6 +3,8 @@
 import asyncio
 import logging
 import time
+from collections import deque
+from contextvars import ContextVar
 
 from langchain_core.messages import SystemMessage
 from langchain_openai import ChatOpenAI
@@ -14,6 +16,8 @@ from anu.services import providers
 log = logging.getLogger(__name__)
 FIRST_TOKEN_TIMEOUT = 45
 PATIENCE = 15  # the same while another model is still left to try
+THINKING = 25  # after this much thinking, the model is asked to just answer
+QUICK = ContextVar("QUICK", default=False)  # small jobs need no thinking
 COOL_DOWN = 30
 RECONNECT = (1, 3, 6)  # seconds to wait when the connection drops
 
@@ -84,13 +88,14 @@ class LLM:
         self._resting: dict[str, float] = {}
         self.record = None  # set by the app, to count tokens
 
-    def _client(self, model: str):
-        if model not in self._clients:
+    def _client(self, model: str, quick: bool = False):
+        if (model, quick) not in self._clients:
             extra = {}
             think = self.settings.anu_reasoning
-            if think and "openrouter.ai" in self.settings.llm_base_url:
-                extra = {"extra_body": {"reasoning": {"effort": think}}}
-            self._clients[model] = ChatModel(
+            if (quick or think) and "openrouter.ai" in self.settings.llm_base_url:
+                how = {"enabled": False} if quick else {"effort": think}
+                extra = {"extra_body": {"reasoning": how}}
+            self._clients[model, quick] = ChatModel(
                 base_url=self.settings.llm_base_url,
                 api_key=self.settings.openrouter_api_key,
                 model=model,
@@ -99,7 +104,7 @@ class LLM:
                 stream_usage=True,  # reports how much came from the cache
                 **extra,
             )
-        return self._clients[model]
+        return self._clients[model, quick]
 
     def _own_client(self, name: str, model: str):
         """With the user's key. Never cached, so no key outlives its run."""
@@ -155,11 +160,17 @@ class LLM:
             candidates = candidates * 2
         error: Exception | None = None
         own_error: Exception | None = None
-        for i, name in enumerate(candidates):
-            patience = PATIENCE if i + 1 < len(candidates) else FIRST_TOKEN_TIMEOUT
+        todo = deque((name, QUICK.get()) for name in candidates)
+        switched = set()  # models already tried both with and without thinking
+        while todo:
+            name, quick = todo.popleft()
+            patience = PATIENCE if todo else FIRST_TOKEN_TIMEOUT
+            began, thought = time.monotonic(), False
             provider, short = providers.split(name)
             client = (
-                self._own_client(provider, short) if provider else self._client(name)
+                self._own_client(provider, short)
+                if provider
+                else self._client(name, quick)
             )
             runnable = client.bind_tools(tools) if tools else client
             started, real = False, ""
@@ -167,6 +178,9 @@ class LLM:
             try:
                 while True:
                     limit = None if started else patience
+                    if thought and not started and not provider and not quick:
+                        left = THINKING - (time.monotonic() - began)
+                        limit = max(0.01, min(limit, left))
                     try:
                         chunk = await asyncio.wait_for(anext(chunks), limit)
                     except StopAsyncIteration:
@@ -175,6 +189,7 @@ class LLM:
                         if not started and own and not provider:
                             self._say_fallback(own, own_error)
                         started = True
+                    thought = thought or bool(thought_of(chunk))
                     real = chunk.response_metadata.get("model_name") or real
                     if usage := getattr(chunk, "usage_metadata", None):
                         read = usage.get("input_token_details", {}).get("cache_read")
@@ -204,6 +219,13 @@ class LLM:
                     "Anu cannot reach the model provider. Check your internet "
                     "connection and try again."
                 )
+            # Some models must think, and others think for too long: try the other way.
+            refused = quick and "easoning" in str(error)
+            if not provider and name not in switched and (refused or thought):
+                if not quick or refused:
+                    switched.add(name)
+                    todo.appendleft((name, not quick))
+                    continue
             self._resting[name] = time.monotonic() + COOL_DOWN
             if provider:
                 own_error = error
@@ -245,5 +267,10 @@ class LLM:
         return f"{label} is not responding right now. Please try again."
 
     async def complete(self, messages) -> str:
-        parts = [text_of(chunk) async for chunk in self.stream(messages)]
+        """For small jobs in the background, such as naming a chat."""
+        before = QUICK.set(True)
+        try:
+            parts = [text_of(chunk) async for chunk in self.stream(messages)]
+        finally:
+            QUICK.reset(before)
         return "".join(parts).strip()

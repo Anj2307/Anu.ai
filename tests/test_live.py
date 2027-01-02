@@ -254,7 +254,11 @@ async def test_the_same_search_is_not_done_twice(client, llm, web, settings):
     settings.tavily_api_key = ""
     hit = {"title": "Found it", "link": "https://e.com", "snippet": "Body"}
     web[0]["engine=google_light&"] = {"organic_results": [hit]}
-    queries = ["Infosys share price 2027", "Why Infosys stock price today", "TCS price"]
+    queries = [
+        "Infosys share price 2027",
+        f"Why Infosys stock price {today():%d %B %Y}",
+        "TCS price",
+    ]
     llm.script = [*([("web_search", {"query": q})] for q in queries), "Done"]
     await say(client, await new_chat(client), "How is Infosys doing? Search")
     assert [r.url.params["q"] for r in web[1]] == [queries[0], queries[2]]

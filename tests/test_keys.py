@@ -98,7 +98,7 @@ async def ask(settings, own, spare, monkeypatch, app_key="router-key"):
     settings.openrouter_api_key = app_key
     model = LLM(settings)
     monkeypatch.setattr(model, "_own_client", lambda p, m: Answer(p, own))
-    monkeypatch.setattr(model, "_client", lambda name: Answer(name, spare))
+    monkeypatch.setattr(model, "_client", lambda name, quick: Answer(name, spare))
     told = []
     providers.KEYS.set({"openai": KEY})
     providers.NOTICE.set(told.append)

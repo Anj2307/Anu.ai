@@ -5,6 +5,7 @@ import asyncio
 from langchain_core.messages import AIMessageChunk, HumanMessage, SystemMessage
 
 from anu import prompts
+from anu.agent.graph import SMALL_TALK
 from anu.agent.llm import LLM, mark_for_caching, text_of
 from anu.config import Settings
 from tests.conftest import messages, new_chat, say
@@ -60,7 +61,7 @@ async def test_moves_on_quickly_when_a_model_is_stuck(monkeypatch):
     llm = LLM(settings)
 
     class Client:
-        def __init__(self, name):
+        def __init__(self, name, quick=False):
             self.name = name
 
         async def astream(self, messages):
@@ -86,3 +87,52 @@ async def test_page_files_are_small_and_never_stale(client):
     reply = await client.get("/static/js/app.js", headers={"Accept-Encoding": "gzip"})
     assert reply.headers["cache-control"] == "no-cache"
     assert reply.headers["content-encoding"] == "gzip"
+
+
+class Thinker:
+    """A model that thinks for ever unless told not to."""
+
+    asked = []
+
+    def __init__(self, name, quick=False):
+        self.name, self.quick = name, quick
+
+    async def astream(self, messages):
+        self.asked.append((self.name, self.quick))
+        if self.quick and self.name == "must":
+            raise ValueError("Reasoning is mandatory for this endpoint")
+        while self.name == "slow" and not self.quick:
+            yield AIMessageChunk("", additional_kwargs={"reasoning_content": "hm"})
+            await asyncio.sleep(0.01)
+        yield AIMessageChunk("done")
+
+
+async def test_endless_thinking_is_cut_short(monkeypatch):
+    monkeypatch.setattr("anu.agent.llm.THINKING", 0.05)
+    llm = LLM(Settings(_env_file=None, openrouter_api_key="x", anu_models="slow,b"))
+    monkeypatch.setattr(llm, "_client", Thinker)
+    monkeypatch.setattr(Thinker, "asked", [])
+    said = [text_of(c) async for c in llm.stream([HumanMessage("Hi")])]
+    assert said[-1] == "done"
+    assert Thinker.asked == [("slow", False), ("slow", True)]
+
+
+async def test_small_jobs_do_not_think_unless_the_model_must(monkeypatch):
+    llm = LLM(Settings(_env_file=None, openrouter_api_key="x", anu_models="slow"))
+    monkeypatch.setattr(llm, "_client", Thinker)
+    monkeypatch.setattr(Thinker, "asked", [])
+    assert await llm.complete([HumanMessage("Title?")]) == "done"
+    assert Thinker.asked == [("slow", True)]
+    llm.settings.anu_models = "must"
+    assert await llm.complete([HumanMessage("Title?")]) == "done"
+    assert Thinker.asked[1:] == [("must", True), ("must", False)]
+    off = LLM(Settings(_env_file=None, openrouter_api_key="x"))._client("a/b", True)
+    assert off.extra_body == {"reasoning": {"enabled": False}}
+
+
+def test_small_talk_is_told_apart_from_questions():
+    for said in ("Hi", "hello Anu!", "Hi, how are you?", "thanks a lot", "Namaste"):
+        assert SMALL_TALK.fullmatch(said), said
+    for said in ("Hi, what is 17*23?", "High blood pressure causes", "Okra recipe"):
+        assert not SMALL_TALK.fullmatch(said), said
+    assert not SMALL_TALK.fullmatch("Hi, " + "explain how a black hole forms " * 2)

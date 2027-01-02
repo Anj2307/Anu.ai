@@ -79,6 +79,7 @@ def make_llm(**models):
     )
     llm = LLM(settings)
     llm._clients = {name: Model(chunks) for name, chunks in models.items()}
+    llm._client = lambda name, quick: llm._clients[name]
     return llm
 
 
